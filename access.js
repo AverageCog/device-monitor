@@ -121,6 +121,17 @@ class Access {
     const rows = this.config.identities;
     return isValidId(id) && Object.hasOwn(rows, id) && mobileRow(rows[id]);
   }
+  isDesktop(id) {
+    const rows = this.config.identities;
+    const row = isValidId(id) && Object.hasOwn(rows, id) && rows[id];
+    return !!(row && !mobileRow(row) && row.agent && row.client && this.index.get(row.client)?.id === id);
+  }
+  isCurrentStandaloneAgent(who) {
+    if (who?.role !== 'agent') return false;
+    const row = this.config.identities[who.id];
+    // Index entries are per enrollment: rotation invalidates the previous sample.
+    return !!row && !mobileRow(row) && !row.client && this.index.get(row.agent) === who;
+  }
   mobiles() {
     return Object.entries(this.config.identities).filter(([, row]) => mobileRow(row)).map(([id, { mobile }]) => ({
       id, name: mobileName(mobile.name), created: Number.isFinite(mobile.created) ? mobile.created : null,

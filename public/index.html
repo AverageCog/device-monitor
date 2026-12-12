@@ -261,7 +261,13 @@
   #updateBtn { color: var(--good); background: rgba(12,163,12,0.12); border-color: rgba(12,163,12,0.5); font-weight: 600; }
   #updateBtn:hover:not(:disabled) { background: rgba(12,163,12,0.2); }
   #updateBtn:disabled { opacity: .75; cursor: default; }
-  #updateBtn[hidden] { display: none; }
+  #updateBtn[hidden], #twinBtn[hidden] { display: none; }
+  #twinBtn { color: var(--accent); font-size: 13px; padding: 6px 9px; }
+  #twinDlg[open] { display: flex; flex-direction: column; width: 98vw; height: 96vh; padding: 0; }
+  .twin-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+  #twinClose { flex-shrink: 0; }
+  #twinStatus { font-size: 12px; color: var(--text-secondary); }
+  #twinFrame { width: 100%; min-height: 0; flex: 1; border: none; }
   @media (max-width: 700px) { #updateBtn .short { display: none; } }   /* icon only */
   #settingsDlg { width: min(520px, calc(100vw - 24px)); }
   .set-section { border-top: 1px solid var(--border); padding: 6px 0; }
@@ -298,6 +304,7 @@
   </div>
   <button class="summary" id="summary" aria-haspopup="true" aria-expanded="false"><span id="summaryText"></span><span class="short" id="summaryShort"></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
   <div class="spacer"></div>
+  <button class="btn" id="twinBtn" hidden title="Open digital twin" aria-haspopup="dialog">Twin</button>
   <button class="btn view-btn" id="historyBtn" title="History" aria-label="History" aria-pressed="false"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button>
   <button class="btn view-btn" id="advBtn" title="Advanced: power, electricity cost and usage totals" aria-label="Advanced" aria-pressed="false"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></button>
   <button class="btn primary" id="addBtn" title="Add device" aria-label="Add device"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -343,6 +350,10 @@
 </section>
 
 
+<dialog id="twinDlg" aria-label="Digital twin">
+  <div class="twin-bar"><button class="btn" id="twinClose" autofocus>Back to Device Monitor</button><span id="twinStatus" role="status"></span></div>
+  <iframe id="twinFrame" sandbox="allow-scripts" title="Digital twin"></iframe>
+</dialog>
 <dialog id="addDlg">
   <h3>Add a device</h3>
   <p>Pick how to add the device. Either way it shows up here within seconds and keeps reporting after restarts.</p>
@@ -831,11 +842,13 @@ $('#offPop').addEventListener('click', async e => {
 });
 
 // ---------- live data ----------
+const twin = twinCompanion(document.currentScript.nonce);
 function connect() {
   const es = new HubEvents();
   es.onmessage = ev => {
     const m = JSON.parse(ev.data);
     if (m.type === 'snapshot') {
+      twin.refresh();
       devices.clear(); series.clear();
       for (const d of m.devices) { devices.set(d.id, d); if (rangeOf(d.id) === '10m') series.set(d.id, { points: d.history || [], resolution: 2000 }); }
       renderGrid(); loadAllSeries(true);
@@ -866,6 +879,7 @@ function connect() {
     }
   };
   es.onerror = () => {
+    twin.hide();
     $('#summaryText').textContent = 'Reconnecting to hub…'; $('#summaryText').classList.remove('full'); $('#summaryShort').textContent = '';
     hubFetch('/api/info').then(r => r.json()).then(i => { if (i.locked && !nativeDashboard) { sessionStorage.removeItem('dm.session'); location.replace('/unlock'); } }).catch(() => {});
   };

@@ -3,7 +3,8 @@
 const nativeDashboard = location.protocol === 'dmapp:';
 function hubFetch(resource, options = {}) {
   const url = new URL(resource, location.href);
-  if (url.protocol !== location.protocol || url.host !== location.host || !url.pathname.startsWith('/api/')) throw new Error('Invalid dashboard request');
+  const twinPage = resource === '/twin/' && (options.method ?? 'GET') === 'GET';
+  if (url.protocol !== location.protocol || url.host !== location.host || !(url.pathname.startsWith('/api/') || twinPage)) throw new Error('Invalid dashboard request');
   const headers = new Headers(options.headers);
   if (!nativeDashboard) {
     const token = sessionStorage.getItem('dm.session');
@@ -14,6 +15,93 @@ function hubFetch(resource, options = {}) {
     return res;
   });
 }
+
+// A normal link can't carry the tab's Authorization header. Keep the bearer in
+// the dashboard and give the standalone export an opaque, script-only sandbox.
+function twinCompanion(nonce) {
+  const button = document.getElementById('twinBtn'), dialog = document.getElementById('twinDlg');
+  const frame = document.getElementById('twinFrame'), status = document.getElementById('twinStatus');
+  let generation = 0;
+  function hide() {
+    generation++;
+    button.hidden = true;
+    if (dialog.open) dialog.close();
+  }
+  async function refresh() {
+    const request = ++generation;
+    const info = await hubFetch('/api/info').then(r => r.json()).catch(() => null);
+    if (request !== generation) return;
+    if (info?.canViewTwin === true) button.hidden = false;
+    else hide();
+  }
+
+  // Timestamp each sample, rather than treating a static export as a live feed.
+  function summary(samples) {
+    const labels = [];
+    for (const [role, name] of [['nas','NAS'], ['pi','Pi']]) {
+      const s = samples?.[role];
+      if (s?.source !== 'device-monitor' || !Number.isFinite(s.receivedAt)) continue;
+      const fields = [`${name} at ${new Date(s.receivedAt).toLocaleTimeString()}`];
+      if (!s.fresh) fields.push('stale');
+      else {
+        if (Number.isFinite(s.cpuPct)) fields.push(`CPU ${Math.round(s.cpuPct)}%`);
+        if (Number.isFinite(s.cpuTempC)) fields.push(`${Math.round(s.cpuTempC)}°C`);
+        if (Number.isFinite(s.memoryPct)) fields.push(`RAM ${Math.round(s.memoryPct)}%`);
+        if (Number.isFinite(s.cpuPowerW)) fields.push(`CPU ${s.cpuPowerW.toFixed(1)} W`);
+      }
+      labels.push(fields.join(' · '));
+    }
+    return labels.length ? 'Device Monitor — ' + labels.join('  /  ') : '';
+  }
+
+  // Runs inside the frame, without access to storage, the parent DOM or network.
+  function reader() {
+    window.hubFetch = window.fetch = async (url, options = {}) => {
+      if ((options.method ?? 'GET') !== 'GET' || !['/api/twin/snapshot','/api/twin/history'].includes(url)) throw Error('Invalid twin request');
+      const {port1, port2} = new MessageChannel();
+      const result = new Promise(resolve => { port1.onmessage = e => { port1.close(); resolve(e.data); }; });
+      parent.postMessage(url, '*', [port2]);
+      const {body, status} = await result;
+      return new Response(body, {status, headers:{'Content-Type':'application/json', 'Cache-Control':'no-store'}});
+    };
+  }
+  addEventListener('message', async e => {
+    if (!dialog.open || button.hidden || e.source !== frame.contentWindow || e.origin !== 'null' || e.ports.length !== 1 ||
+        (e.data !== '/api/twin/snapshot' && e.data !== '/api/twin/history')) return;
+    const port = e.ports[0], request = generation;
+    try {
+      const r = await hubFetch(e.data);
+      if (r.status === 401 || r.status === 403) return hide();
+      const body = await r.text();
+      if (request !== generation || !dialog.open) return;
+      if (e.data === '/api/twin/snapshot') status.textContent = r.ok ? summary(JSON.parse(body)?.deviceMonitor) : 'Snapshot unavailable.';
+      port.postMessage({status:r.status, body});
+    } catch { port.postMessage({status:503, body:'{}'}); }
+    finally { port.close(); }
+  });
+  button.onclick = async () => {
+    if (button.hidden || dialog.open) return;
+    dialog.showModal();
+    const request = ++generation;
+    status.textContent = 'Loading twin…';
+    try {
+      const r = await hubFetch('/twin/');
+      if (!r.ok) throw Error();
+      const html = await r.text();
+      if (!dialog.open || request !== generation) return;
+      // srcdoc inherits the dashboard nonce policy, not the fetched response's
+      // hash policy. Restrict it further: no network, forms or external assets.
+      const policy = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src data:; base-uri 'none'; form-action 'none'`;
+      frame.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}">` +
+        `<script nonce="${nonce}">(${reader})();</script>` + html.replace(/<(script|style)(?=[\s>])/gi, `<$1 nonce="${nonce}"`);
+      status.textContent = '';
+    } catch { status.textContent = 'Twin unavailable.'; }
+  };
+  document.getElementById('twinClose').onclick = () => dialog.close();
+  dialog.onclose = () => { generation++; frame.removeAttribute('srcdoc'); status.textContent = ''; };
+  return {refresh, hide};
+}
+
 class HubEvents {
   constructor() {
     this.controller = new AbortController();
