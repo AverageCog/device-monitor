@@ -21,6 +21,7 @@ function hubFetch(resource, options = {}) {
 function twinCompanion(nonce) {
   const button = document.getElementById('twinBtn'), dialog = document.getElementById('twinDlg');
   const frame = document.getElementById('twinFrame'), status = document.getElementById('twinStatus');
+  const reads = new Set();
   let generation = 0;
   function hide() {
     generation++;
@@ -58,26 +59,44 @@ function twinCompanion(nonce) {
   function reader() {
     window.hubFetch = window.fetch = async (url, options = {}) => {
       if ((options.method ?? 'GET') !== 'GET' || !['/api/twin/snapshot','/api/twin/history'].includes(url)) throw Error('Invalid twin request');
+      // AbortSignals aren't transferable. Forward cancellation over this
+      // read's private port, including the viewer's timeout and tab hiding.
+      const {signal} = options;
+      signal?.throwIfAborted();
       const {port1, port2} = new MessageChannel();
-      const result = new Promise(resolve => { port1.onmessage = e => { port1.close(); resolve(e.data); }; });
-      parent.postMessage(url, '*', [port2]);
-      const {body, status} = await result;
+      const {body, status} = await new Promise((resolve, reject) => {
+        function abort() {
+          port1.postMessage('abort'); port1.close(); reject(signal.reason);
+        }
+        signal?.addEventListener('abort', abort, {once:true});
+        port1.onmessage = e => {
+          signal?.removeEventListener('abort', abort); port1.close(); resolve(e.data);
+        };
+        parent.postMessage(url, '*', [port2]);
+      });
       return new Response(body, {status, headers:{'Content-Type':'application/json', 'Cache-Control':'no-store'}});
     };
+    // The export normally polls only on /twin/. Opt this opaque srcdoc in
+    // explicitly, without passing it the dashboard origin or credentials.
+    window.hubFetch.twinBridge = true;
   }
   addEventListener('message', async e => {
     if (!dialog.open || button.hidden || e.source !== frame.contentWindow || e.origin !== 'null' || e.ports.length !== 1 ||
         (e.data !== '/api/twin/snapshot' && e.data !== '/api/twin/history')) return;
     const port = e.ports[0], request = generation;
+    const read = new AbortController();
+    reads.add(read);
+    port.onmessage = msg => { if (msg.data === 'abort') read.abort(); };
     try {
-      const r = await hubFetch(e.data);
+      if (document.hidden) return port.postMessage({status:503, body:'{}'});
+      const r = await hubFetch(e.data, {signal:read.signal});
       if (r.status === 401 || r.status === 403) return hide();
       const body = await r.text();
-      if (request !== generation || !dialog.open) return;
+      if (read.signal.aborted || request !== generation || !dialog.open) return;
       if (e.data === '/api/twin/snapshot') status.textContent = r.ok ? summary(JSON.parse(body)?.deviceMonitor) : 'Snapshot unavailable.';
       port.postMessage({status:r.status, body});
     } catch { port.postMessage({status:503, body:'{}'}); }
-    finally { port.close(); }
+    finally { reads.delete(read); port.close(); }
   });
   button.onclick = async () => {
     if (button.hidden || dialog.open) return;
@@ -86,6 +105,8 @@ function twinCompanion(nonce) {
     status.textContent = 'Loading twin…';
     try {
       const r = await hubFetch('/twin/');
+      if (!dialog.open || request !== generation) return;
+      if (r.status === 401 || r.status === 403) return hide();
       if (!r.ok) throw Error();
       const html = await r.text();
       if (!dialog.open || request !== generation) return;
@@ -95,10 +116,14 @@ function twinCompanion(nonce) {
       frame.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}">` +
         `<script nonce="${nonce}">(${reader})();</script>` + html.replace(/<(script|style)(?=[\s>])/gi, `<$1 nonce="${nonce}"`);
       status.textContent = '';
-    } catch { status.textContent = 'Twin unavailable.'; }
+    } catch { if (dialog.open && request === generation) status.textContent = 'Twin unavailable.'; }
   };
   document.getElementById('twinClose').onclick = () => dialog.close();
-  dialog.onclose = () => { generation++; frame.removeAttribute('srcdoc'); status.textContent = ''; };
+  dialog.onclose = () => {
+    generation++;
+    for (const read of reads) read.abort();
+    frame.removeAttribute('srcdoc'); status.textContent = '';
+  };
   return {refresh, hide};
 }
 
