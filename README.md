@@ -154,7 +154,7 @@ For automatic desktop reconnection behind a reverse proxy, set `DM_TLS_PROXY_CER
 
 **Headless access.** Run `npm run hub`, then run `node server.js --invite` in a second interactive terminal on the hub to print a single-use, ten-minute local operator invitation. Issuing a new headless invitation replaces the previous pending one. Ordinary startup output contains no credential.
 
-## Optional digital twin (authenticated desktops and browsers)
+## Optional digital twin (desktop, browser and iOS)
 
 Set `TWIN_DIR` to an existing **absolute directory** and restart the hub. Unset it and restart to disable the feature. No extra listener, account, credential, or data migration is involved. The hub needs read access only; keep this directory and its parents under trusted control. Publish sanitized UTF-8 files by atomic replacement, not links or in-place writes. The hub does **not** scrub the publisher's data.
 
@@ -164,7 +164,13 @@ Set `TWIN_DIR` to an existing **absolute directory** and restart the hub. Unset 
 | `/api/twin/snapshot` | `snapshot.json` | 4 MiB |
 | `/api/twin/history` | `history.json` | 16 MiB |
 
-Select the **Digital twin** cube next to History (`#/twin`); select it again to return to the dashboard. Open it in a desktop app (host or paired) or a signed-in browser tab from the hub or a paired desktop. The headless hub's local operator tab also qualifies. Share browser links accordingly: there is no separate owner role. Public requests, invitation codes, reporting agents, paired phones/tablets **and browser tabs shared by those phones/tablets** are excluded. This is credential-based, not a browser user-agent filter. A direct address-bar visit cannot supply the bearer header; never put it in a URL. Older desktop builds need the updated bundled UI or can use an eligible browser tab.
+Select the **Digital twin** cube next to History (`#/twin`); select it again to return to the dashboard. Open it in a desktop app (host or paired) or a signed-in browser tab from the hub or a paired desktop. The headless hub's local operator tab also qualifies. Share browser links accordingly: there is no separate owner role. Public requests, invitation codes, reporting agents and browser tabs shared by phones/tablets are excluded. This is credential-based, not a browser user-agent filter. A direct address-bar visit cannot supply the bearer header; never put it in a URL. Older desktop builds need the updated bundled UI or can use an eligible browser tab.
+
+**iPhone and iPad.** Mobile access is off by default. Set `TWIN_MOBILE=1` alongside `TWIN_DIR` and restart the updated hub to enable the native view for **all paired phones and tablets**, including existing pairings. Review the snapshot before opting in: the entire snapshot, including any embedded change log and telemetry, is readable by those clients. They cannot fetch `/twin/` or the history feed, or pass Twin access on via browser invitations. Older hubs do not advertise the capability.
+
+**Try it without a collector.** Run `node examples/twin/demo.cjs /absolute/path/to/new-directory` and point `TWIN_DIR` at that directory. This writes a self-contained example with synthetic dependencies and charts; it does not scan your machines. For real data, supply your own publisher using the same JSON structure. In `edges`, `from` depends on `to`. Use the viewer template with a JSON snapshot escaped as in `demo.cjs` (never embed raw markup). Keep the generated files out of Git. The hub doesn't update them for you.
+
+**Desktop development.** After `npm ci`, run `npx --no-install electron build/test/twin-desktop.cjs` to exercise an isolated host profile and both feeds. Use `xvfb-run -a` on headless Linux. For a Chromium integration check with Puppeteer installed, run `node build/test/twin-browser.cjs /path/to/demo examples/twin/viewer.html`. Rebuild the desktop app to pick up updated dashboard assets; an existing paired desktop does not need a new pairing.
 
 Use a trusted standalone HTML build with inline `<style>` and `<script>` blocks, no external scripts, inline handlers, style attributes or embedded credentials. The HTTP page has a hash-based CSP. The dashboard fetches it as data and renders it in a sandbox without access to the tab, browser storage or the hub credential. In that view, use `fetch('/api/twin/snapshot')` and `fetch('/api/twin/history')` with those exact string paths. The dashboard brokers just those two GETs and does not expose the general API. Test the actual build in this view; it must not depend on the frame's URL or `sessionStorage`.
 

@@ -105,7 +105,25 @@ test('paired desktops and authenticated browser tabs from hub, operator and desk
   }
 });
 
-test('reports, public requests, invitations, phones and phone-shared tabs cannot access the twin', async t => {
+test('mobile opt-in is snapshot only, does not delegate and ends on revocation', async t => {
+  const {hub, call, post, invite, browser} = await fixture(t, {TWIN_MOBILE:'1'});
+  const phone = await post('/api/mobile/pair', await invite('mobile'), {}, true);
+  const get = (route, key = phone.client) => call(route, key, {remote:true});
+  assert.equal((await (await get('/api/info')).json()).canViewTwin, true);
+  const r = await get('/api/twin/snapshot');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await r.json(), snapshot);
+  for (const route of ['/twin/', '/api/twin/history']) assert.equal((await get(route)).status, 403);
+  for (const key of [phone.proof, await browser(phone.client)]) {
+    assert.equal((await (await get('/api/info', key)).json()).canViewTwin, undefined);
+    for (const route of routes) assert.ok([401,403].includes((await get(route,key)).status));
+  }
+  assert.equal((await call('/api/mobile/'+phone.id,hub.localKey,{method:'DELETE'})).status,200);
+  assert.equal((await get('/api/twin/snapshot')).status,401);
+});
+
+test('reports, public requests, invitations, phones and phone-shared tabs cannot access the twin by default', async t => {
   const {hub, call, post, invite, browser, operator} = await fixture(t);
   const pc = await post('/api/pair', await invite('desktop'), {}, true);
   const phone = await post('/api/mobile/pair', await invite('mobile'), {}, true);

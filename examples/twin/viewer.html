@@ -1,0 +1,1330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sF6VHdL5GAAbqhIsoaZP+y9gIk1poQC3urGHwhXF/bw=' 'sha256-Swjgl1U0CCyAcFQtA1LNsHnrqDFHrR96xTnM+xmru9c='; style-src 'sha256-9exA3lgbrYeBJ2Wu6yktzr+o5zmZi99Vmr5MrNRAf+8='; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Lab twin · Device Monitor</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface-1: #1a1a19;
+    --surface-2: #232321;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255,255,255,0.10);
+    --cpu: #3987e5;      /* categorical slot 1 */
+    --gpu: #d95926;      /* categorical slot 2 */
+    --mem: #199e70;      /* categorical slot 3 */
+    --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
+    --accent: #9085e9;
+    --ink:var(--text-primary); --sub:var(--text-secondary); --rule:var(--border);
+  --blue:var(--accent); --pale:rgba(144,133,233,.14);
+  --mono:ui-monospace,Consolas,'Liberation Mono',monospace; --shadow:none;
+  font:14px/1.4 "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  color:var(--ink);background:var(--page)
+}
+*{box-sizing:border-box;min-width:0}
+body,h1,h2,h3,p,ul,ol,dl,dd{margin:0}
+button,input,select{font:inherit;color:inherit}
+button,summary,select{cursor:pointer}
+button{border:none;background:none;padding:0;text-align:inherit;line-height:1.35}
+button:disabled{cursor:default;opacity:.4}
+button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+button:not(:disabled),select{transition:background-color .14s,border-color .14s,box-shadow .14s}
+a{color:var(--blue)}
+h1,h2,h3{font-weight:600;letter-spacing:normal;line-height:1.22}
+h1{font-size:20px}
+h2{font-size:19px}
+h3{font-size:16px}
+b,strong{font-weight:650}
+svg{display:block;flex:none}
+code,.mono,time{font-family:var(--mono);font-size:12px;letter-spacing:0}
+time{font-variant-numeric:tabular-nums}
+small{font-size:12px}
+summary{font-weight:600}
+details>summary::marker{color:var(--sub)}
+[hidden]{display:none!important}
+.sr,.skip:not(:focus){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+.skip:focus{position:fixed;top:5px;left:5px;z-index:10;background:var(--surface-1);padding:10px}
+.wrap{width:min(1570px,94%);margin:auto}
+.flex,.btn,.status,.slot,.pair,.logo,.nav button,.stat,.legend,.tag,.row,.pag,.entry,.crumb{display:flex;align-items:center;gap:9px}
+.apart{justify-content:space-between}
+.muted{color:var(--sub)}
+.tiny,.row,.btn,.nav button,.bar,.status,.tag,.crumb,.legend{font-size:13px}
+.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;color:var(--sub)}
+.icon{width:18px;height:18px}
+.btn,.slot{border:1px solid var(--border);border-radius:9px;background:var(--surface-1);justify-content:center;font-weight:600;padding:9px 14px;min-height:39px;white-space:nowrap;gap:8px}
+.slot{padding:0;width:36px;min-height:36px;flex:none}
+.btn:hover:not(:disabled),.slot:hover:not(:disabled){background:var(--grid);border-color:var(--accent)}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#0b0b0b;box-shadow:none}
+.btn.primary:hover:not(:disabled){filter:brightness(1.08)}
+.link{font-weight:600;color:var(--blue);font-size:13px}
+.link:hover{text-decoration:underline}
+.wide{width:100%}
+.paper{background:var(--surface-1);border-radius:14px;border:1px solid var(--rule);box-shadow:var(--shadow)}
+.break,.row,.entry,.crumb,.facts,.hint,.empty{overflow-wrap:anywhere}
+.clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+/* Global navigation and snapshot scope */
+header{background:var(--surface-1);border-bottom:1px solid var(--rule)}
+header .wrap{display:flex;gap:clamp(22px,4vw,70px);align-items:center}
+.logo{font-weight:600;font-size:22px;letter-spacing:-.055em;white-space:nowrap;gap:11px}
+.logo svg{width:35px;height:39px}
+.nav{display:flex;align-self:stretch;gap:26px}
+.nav button{min-height:73px;position:relative;color:var(--sub);font-weight:580;font-size:14px;gap:7px}
+.nav button[aria-current],.nav button:hover{color:var(--blue)}
+.nav button[aria-current]:after{content:'';height:3px;position:absolute;bottom:-1px;left:0;right:0;border-radius:3px 3px 0 0;background:var(--blue)}
+.snapshot{margin-left:auto;gap:17px}
+.capture{text-align:right;line-height:1.3}
+.capture small{display:block;font-size:11px;color:var(--sub);font-weight:600;letter-spacing:.05em;text-transform:uppercase}
+.capture time{font-size:12px;color:var(--ink)}
+.readonly{font-size:12px;font-weight:600;color:var(--sub);border-radius:7px;background:var(--surface-2);padding:6px 10px;white-space:nowrap;gap:6px}
+.readonly svg{width:14px;height:14px}
+main{padding:25px 0 36px}
+.tools{display:flex;gap:10px;align-items:center;margin-bottom:21px}
+.search{position:relative;flex:1 1 320px;max-width:480px}
+.search svg{position:absolute;left:14px;top:13px;color:var(--sub)}
+input,select{border:1px solid var(--border);min-height:44px;border-radius:10px;background:var(--surface-1);font-size:14px;box-shadow:0 1px 2px #18264d04}
+input{width:100%;padding:10px 12px 10px 42px}
+input::placeholder{color:var(--sub)}
+select{padding:7px 10px;max-width:100%}
+.tools select{max-width:175px;flex-shrink:1}
+.tools.has-filter .stats{display:none}
+.tools .link{margin-left:8px}
+.stats{margin-left:auto;gap:0;flex:none}
+.stat{gap:7px;border-left:1px solid var(--border);padding:0 clamp(12px,1.5vw,24px);font-size:13px;color:var(--sub);white-space:nowrap}
+.stat:first-child{border:none}
+.stat:last-child{padding-right:0}
+.stat b{font-size:18px;line-height:1.3;color:var(--ink);font-weight:650;font-weight:600;letter-spacing:normal}
+.stat .dot{margin-right:0}
+.stat:hover{color:var(--blue)}
+.stat:hover b{color:inherit}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,26vw,390px);align-items:start;gap:20px}
+.left{display:grid;gap:20px}
+.section-head{padding:20px 22px;display:flex;align-items:center;gap:10px;justify-content:space-between}
+.section-head small,.section-head p{color:var(--sub)}
+.count{display:inline-block;font-size:12px;line-height:22px;font-weight:650;letter-spacing:0;color:var(--sub);background:var(--surface-2);border-radius:6px;padding:0 7px;vertical-align:2px;margin-left:5px}
+/* The map is a bounded neighborhood. Page each bank independently. */
+.map{--line:var(--accent);--optional:#c5a4fc;--dim:var(--sub);--linebox:var(--border);color:var(--ink);background:var(--surface-1);box-shadow:0 5px 13px #10203a10;border-radius:14px;overflow:hidden}
+.map-bar{padding:17px 22px;border-bottom:1px solid #ffffff17;gap:12px}
+.map-bar h1{font-size:18px;letter-spacing:-.03em}
+.map .slot,.map .btn{background:var(--surface-2);color:var(--ink);border:1px solid var(--border);min-height:34px;border-radius:8px}
+.map .slot{width:34px;padding:0}
+.map .slot:not(:disabled):hover,.map .btn:not(:disabled):hover{background:var(--ink);border-color:var(--text-muted)}
+.map :focus-visible{outline-color:#96d8ff}
+.map-bar .btn{padding:7px 11px;margin-left:5px}
+.map-bar .btn svg{color:var(--accent)}
+.map-bar .controls{gap:6px}
+.map-bar .mark{color:var(--accent)}
+.map-bar .mark .icon{width:21px;height:21px}
+.canvas{position:relative;background:radial-gradient(var(--grid) .85px,transparent 1px) center / 18px 18px,var(--page);padding-inline:clamp(15px,2vw,30px)}
+.circuit{display:grid;grid-template-columns:29% 27% 29%;justify-content:space-between;position:relative;z-index:1;min-height:clamp(461px,55vh,560px);pointer-events:none}
+.bank{display:grid;grid-template-rows:54px 1fr 49px}
+.bank .title{text-align:center;align-self:center;color:var(--sub);font:600 11px/1.4 var(--mono);letter-spacing:.09em;text-transform:uppercase}
+.title b{display:inline-block;margin-left:7px;color:var(--ink)}
+.stack{display:flex;flex-direction:column;justify-content:center;gap:12px;position:relative}
+.pag{justify-content:center;gap:10px;font-family:var(--mono);font-size:11px;color:var(--dim)}
+.pag .slot{height:26px;min-height:26px;width:29px}
+.pag .icon{width:15px;height:15px}
+.bank button{pointer-events:auto}
+.node,.core{border:1px solid var(--axis);background:var(--surface-2);box-shadow:0 3px 7px #01091527;width:100%;border-radius:11px;position:relative}
+.node{display:flex;align-items:center;gap:10px;min-height:63px;padding:11px 12px}
+.node:hover{background:var(--grid);border-color:var(--accent);box-shadow:0 0 0 3px var(--pale)}
+.node .txt{flex:1}
+.node strong{font-size:14px;font-weight:620;letter-spacing:-.016em}
+.node small{margin-top:3px;color:var(--sub);font-size:11.5px}
+.node .dot{position:absolute;right:11px;top:17px}
+.node strong{padding-right:13px}
+.node.soft{border-style:dashed;border-color:#907dbb}
+.node.soft small{color:#d5c3f6}
+.glyph{height:34px;width:34px;border-radius:9px;color:var(--accent);background:var(--pale);display:grid;place-items:center;flex:none}
+.glyph.storage{background:#c598ff1e;color:#d4b0ff}
+.glyph.net{background:#78e5db20;color:#7de4d4}
+.glyph.service{color:#9ad3ff;background:#62c4f61c}
+.glyph .icon{width:19px;height:19px}
+.core{text-align:center;display:flex;align-items:center;flex-direction:column;padding:19px 10px;gap:8px;background:#29263d;border-color:var(--accent);box-shadow:0 0 0 4px var(--pale)}
+.core:hover{border-color:white;box-shadow:0 0 0 6px #7892ff46}
+.core .glyph{background:#ffffff26;color:white;border:1px solid #ffffff2e;border-radius:11px;height:44px;width:44px}
+.core .icon{width:25px;height:25px}
+.core strong{font-size:clamp(16px,1.3vw,22px);max-width:100%;letter-spacing:-.033em}
+.core small{color:#e7edff;font-size:12px;max-width:100%}
+.map .core .status{color:white;background:#14246666;max-width:100%}
+.core .status .dot{background:#d9e5ff}
+.core .status.docs .dot{background:#d5c3f6}
+.core .status.good .dot{background:#68efbd}
+.core .status.bad .dot{background:#ff9f9d}
+.core .status.warn .dot{background:#ffd584}
+.vacant{font-size:13px;line-height:1.6;color:var(--dim);text-align:center;border:1px dashed var(--axis);border-radius:11px;padding:18px 8px;background:#101c3177}
+.wires{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.legend{border-top:1px solid #ffffff17;color:var(--sub);flex-wrap:wrap;gap:18px;font-size:12px;padding:15px 22px}
+.legend .guide{margin-left:auto;color:var(--sub)}
+.sample{position:relative;width:28px;border-top:2px solid var(--line)}
+.sample:after{content:'';position:absolute;right:-1px;top:-4px;border:3px solid transparent;border-left:6px solid var(--line);border-right:0}
+.sample.dashed{--line:var(--optional);border-top-style:dashed}
+/* Inspector and evidence */
+.inspector{padding:22px}
+.inspector h2{font-size:24px;margin:15px 0 3px;overflow-wrap:anywhere;letter-spacing:-.04em}
+.id{font-size:12px;color:var(--sub);overflow-wrap:anywhere}
+.inspector .primary{margin-top:20px;min-height:44px;font-size:14px}
+.inspector .primary svg{width:19px;height:19px}
+.chunk{border-top:1px solid var(--rule);padding-top:18px;margin-top:20px}
+.chunk h3{font-size:14px;letter-spacing:-.01em;margin-bottom:11px}
+.chunk h3 .icon{color:var(--text-muted);width:17px;height:17px}
+.chunk p{color:var(--sub);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.chunk .source{margin-top:12px;padding:10px 12px;background:var(--surface-2);border-radius:8px;line-height:1.6;font-size:12px}
+.source b{display:block;margin-bottom:2px;color:var(--sub)}
+.facts>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);font-size:13px;gap:10px;padding:8px 0;border-bottom:1px solid var(--grid)}
+.facts>div:last-child{border:none;padding-bottom:0}
+.facts dt{color:var(--sub)}
+.facts dd{text-align:right;font-family:var(--mono);font-size:12px;font-weight:600;line-height:1.65}
+.hint{font-size:12px;background:var(--surface-2);color:var(--sub);padding:10px 12px;border-radius:9px;margin-top:14px;line-height:1.55}
+.dot{display:inline-block;border-radius:50%;width:7px;height:7px;background:var(--text-muted);flex:none}
+.dot.good,.good .dot{background:var(--mem)}
+.node .dot.good{background:var(--good)}
+.dot.warn,.warn .dot{background:var(--warning)}
+.dot.bad,.bad .dot{background:var(--critical)}
+.node .dot.bad{background:#ff8490}
+.dot.seen,.seen .dot{background:var(--cpu)}
+.dot.docs,.docs .dot{background:var(--accent)}
+.node .dot.docs{background:#bba6f5}
+.dot.gray,.gray .dot{background:#7b899f}
+.node .dot.gray{background:transparent;border:1.5px solid var(--border)}
+.status,.tag{font-size:12px;font-weight:600;gap:6px;display:inline-flex;border-radius:7px;padding:4px 9px;background:var(--surface-2);color:var(--sub);line-height:1.35;text-transform:capitalize;max-width:100%}
+.status.good{background:#199e7026;color:#69d6aa}
+.status.warn{background:#fab2191a;color:var(--warning)}
+.status.bad{background:#d03b3b24;color:#ff918b}
+.status.seen{background:#3987e522;color:#80bcff}
+.status.docs{background:var(--pale);color:var(--accent)}
+.tag{font-size:11px;background:var(--pale);color:var(--accent)}
+.tag.soft{color:var(--accent);background:var(--pale)}
+/* Lists and history */
+.row{display:grid;text-align:left;width:100%;gap:14px;padding:13px 22px;min-height:57px;border-top:1px solid var(--grid)}
+.row.head{background:var(--surface-1);font-size:11px;letter-spacing:.045em;text-transform:uppercase;font-weight:650;color:var(--sub);min-height:38px;padding-block:9px}
+.row:not(.head):hover,.row:not(.head):focus-visible{background:var(--surface-2)}
+.row .icon{color:var(--text-muted);width:16px;height:16px}
+.row .status{justify-self:start}
+.row b{display:block;font-size:14px}
+.row small,.step small{display:block;color:var(--sub);margin-top:3px}
+.row .tag{margin-right:6px}
+.conn{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.3fr) 17px}
+.inventory{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 57px 17px}
+.inventory .pair{gap:11px}
+.inventory .glyph{color:var(--accent);background:var(--surface-2)}
+.inventory .glyph .icon{color:inherit;width:18px;height:18px}
+.row:last-child{border-radius:0 0 16px 16px}
+.empty{text-align:center;font-size:14px;color:var(--sub);padding:35px 20px}
+.empty .btn{margin:15px auto 0}
+.pages{padding:13px 22px;border-top:1px solid var(--rule);justify-content:flex-end;color:var(--sub);font-size:13px}
+.pages .slot{height:31px;min-height:31px;width:31px}
+.history{max-width:1020px;margin:auto}
+.history .section-head{padding:25px;flex-wrap:wrap;gap:18px}
+.history h1{margin-bottom:6px}
+.history .section-head p{font-size:13px}
+.history details{border-top:1px solid var(--rule)}
+.history summary{padding:21px 25px}
+.history summary time{margin-left:7px;font-size:14px}
+.history ul{list-style:none;padding:0 25px 22px}
+.entry{align-items:baseline;line-height:1.6;padding:11px 15px;font-size:13px;background:var(--surface-1);border-bottom:1px solid var(--border)}
+.entry .tag{flex:none}
+.entry:first-child{border-radius:10px 10px 0 0}
+.entry:last-child{border-radius:0 0 10px 10px}
+.entry:only-child{border-radius:10px}
+/* Modal tools */
+body:has(dialog[open]){overflow:hidden}
+dialog{border:none;border-radius:18px;padding:0;width:min(650px,94vw);color:var(--ink);max-height:90vh;max-height:90dvh;overflow:auto;box-shadow:0 25px 100px #09153254}
+dialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
+dialog .section-head{position:sticky;top:0;z-index:2;background:var(--surface-1);border-bottom:1px solid var(--rule);padding:17px 24px}
+dialog .section-head h2{font-size:21px}
+dialog .section-head h2 .icon{color:var(--blue);width:22px;height:22px}
+.dialog-body{padding:21px 24px 25px}
+.dialog-body p{font-size:13px;color:var(--sub);line-height:1.65;margin:0 0 17px}
+.dialog-body label{display:block;font-size:13px;font-weight:620}
+.dialog-body select{font-weight:400;width:100%;margin-top:6px}
+.dialog-body .trace-pick{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:end}
+.trace-pick .slot{min-height:43px}
+.dialog-body label.check{display:flex;align-items:center;gap:8px;font-weight:500;margin:14px 0 0}
+.check input{accent-color:var(--blue);min-height:0;height:16px;width:16px;margin:0;box-shadow:none}
+.result{margin-top:18px}
+.result h3{font-size:15px;margin:21px 0 10px}
+.sums{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sum{background:#d03b3b24;color:#ff918b;border:1px solid #d03b3b70;border-radius:12px;padding:14px;font-size:13px}
+.sum b{display:block;font-size:27px;line-height:1.25;font-weight:600;letter-spacing:normal}
+.sum.optional{border-color:var(--pale);color:var(--accent);background:var(--surface-2)}
+.result .hint{margin-bottom:15px}
+.impact{border-top:1px solid var(--rule);font-size:14px;overflow-wrap:anywhere}
+.impact summary{padding:12px 4px}
+.impact summary .tag{margin-left:8px;vertical-align:1px}
+.path{border-radius:12px;background:var(--surface-2);padding:14px 18px;margin-bottom:15px}
+.crumb{color:var(--blue);font-weight:650;font-size:14px;max-width:100%;padding:4px 0}
+.crumb:hover{text-decoration:underline}
+.crumb .icon{width:14px;height:14px}
+.step{margin:5px 0 5px 8px;padding:5px 0 5px 17px;border-left:2px solid var(--accent);font-size:13px;overflow-wrap:anywhere}
+.step.soft{border-left:2px dashed var(--accent)}
+.step .tag{margin-right:6px}
+.foot{font-size:12px;color:var(--sub);margin-top:17px}
+.foot .icon{width:15px;height:15px}
+.foot button{margin-left:auto}
+.foot p{flex:1}
+@media(min-width:1500px){
+  .node{min-height:72px}
+  .stack{gap:15px}
+  .node strong{font-size:15px}
+  .node small{font-size:12px}
+  .inspector{padding:25px}
+}
+@media(max-width:1190px){
+  .wrap{width:95%}
+  .layout{gap:15px;grid-template-columns:minmax(0,1fr) 303px}
+  .left{gap:15px}
+  .inspector{padding:18px}
+  .stat{padding:0 11px}
+  .tools select{max-width:130px}
+  .stat .dot{display:none}
+  .node{padding:10px 9px;gap:7px}
+  .node .glyph{width:28px;height:29px}
+  .node .glyph svg{width:16px;height:16px}
+  .node .dot{right:8px}
+  .map-bar,.legend{padding-inline:17px}
+  .readonly{display:none}
+  .nav{gap:19px}
+  .canvas{padding-inline:16px}
+  .stat b{font-size:16px}
+}
+@media(max-width:1020px){
+  .layout{grid-template-columns:minmax(0,1fr)}
+  .left{display:contents}
+  .layout .connections{order:3}
+  .inspector{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;padding:21px}
+  .chunk{margin:0;padding:0 0 0 18px;border-top:none;border-left:1px solid var(--rule)}
+  .tools{flex-wrap:wrap;margin-bottom:15px}
+  .stats{width:100%;margin-left:0}
+  .stat:first-child{padding-left:0}
+  .stat{padding-inline:15px}
+  .tools .search{max-width:none;flex-basis:200px}
+  main{padding-top:16px}
+  .map-bar{padding:14px 18px}
+  .circuit{min-height:448px}
+  .nav{gap:16px}
+  header .wrap{gap:25px}
+  .capture time{font-size:11px}
+}
+@media(max-width:810px){
+  header .wrap{flex-wrap:wrap;padding-top:14px;gap:5px 16px}
+  .nav{order:3;width:100%;justify-content:flex-start;gap:24px}
+  .nav button{min-height:46px}
+  .logo{font-size:20px}
+  .logo svg{width:30px;height:34px}
+  .inspector{grid-template-columns:1fr 1fr}
+  .inspector .identity{grid-column:1/-1}
+  .inspector .chunk{border-top:1px solid var(--rule);padding:16px 0 0;border-left:none}
+  .inspector .primary{margin-top:14px}
+  .tools select{max-width:144px}
+  .wrap{width:94%}
+  .canvas{padding-inline:15px}
+  .legend{gap:12px;font-size:11px}
+  .row{padding:11px 16px;gap:10px}
+  .section-head{padding:17px 16px}
+  .node .glyph{display:none}
+  .row .glyph{display:none}
+  .map-bar h1{font-size:17px}
+  .map-bar .mark{display:none}
+}
+@media(max-width:650px){
+  .wrap{width:calc(100% - 28px)}
+  .tools{gap:8px}
+  .tools .search{flex-basis:100%}
+  .tools select{max-width:none;flex:1;width:0}
+  .tools .link{margin-left:3px}
+  .stats{margin:3px 0;justify-content:space-between;gap:4px}
+  .stat{display:grid;gap:0;padding:0;border:none;font-size:11px;line-height:1.7}
+  .stat .dot{display:none}
+  .stat b{font-size:15px}
+  .canvas{padding:14px}
+  .circuit{display:flex;flex-direction:column;min-height:0;gap:14px}
+  .wires{display:none}
+  .bank{display:block}
+  .bank.focus{order:-1}
+  .bank.focus .title{display:none}
+  .bank .title{text-align:left;padding:0 1px 10px}
+  .title b{margin-left:5px}
+  .bank .stack{display:grid;gap:7px;grid-template-columns:1fr 1fr}
+  .bank.focus .stack,.stack:has(.vacant),.stack:has(.node:only-child){display:block}
+  .bank.focus .core{display:grid;grid-template-columns:42px 1fr auto;grid-template-rows:auto auto;text-align:left;align-items:center;padding:15px 12px;gap:2px 10px}
+  .core .glyph{grid-row:1/3;width:40px;height:40px}
+  .core .status{grid-column:3;grid-row:1/3;font-size:11px;max-width:115px}
+  .node{min-height:55px;padding:9px 10px}
+  .node .dot{top:16px}
+  .node strong{font-size:13px}
+  .node small{font-size:11px}
+  .vacant{padding:9px}
+  .pag:not(:empty){margin-top:9px}
+  .pag .slot{width:34px;min-height:32px}
+  .legend{padding:11px 14px;justify-content:space-between;gap:8px}
+  .legend .guide{margin:0;width:100%}
+  .map-bar{padding:12px 14px;gap:6px}
+  .map-bar .btn{margin-left:0;padding:6px 9px;font-size:12px}
+  .map-bar .slot{width:30px}
+  .map-bar .btn svg{display:none}
+  .map-bar h1{font-size:16px}
+  .inspector{display:block;padding:17px}
+  .inspector h2{font-size:21px;margin-top:10px}
+  .inspector .chunk{margin-top:15px}
+  .row.head{display:none}
+  .row{grid-template-columns:1fr auto 16px;gap:5px 8px}
+  .row .go{grid-column:3;grid-row:1/3}
+  .row.inventory .kind{grid-row:2;grid-column:1;color:var(--sub);font-size:12px}
+  .row.inventory .num{display:none}
+  .row.inventory .status{grid-column:2;grid-row:1/3}
+  .conn .evidence{grid-column:1/3;color:var(--sub);font-size:12px}
+  .conn .relation{grid-column:2;grid-row:1;font-size:12px;max-width:110px}
+  .conn .tag{display:table;margin-bottom:3px}
+  .row.inventory .id{font-size:11px}
+  .history .section-head{padding:19px}
+  .history summary{padding:15px}
+  .history summary time{font-size:12px}
+  .history ul{padding:0 13px 16px}
+  .entry{padding:11px;flex-wrap:wrap}
+  .dialog-body{padding:17px}
+  .dialog-body .trace-pick{grid-template-columns:1fr}
+  .trace-pick .slot{min-height:33px;justify-self:center}
+  .nav{gap:18px;justify-content:space-between}
+  .nav button{font-size:13px;gap:6px}
+  .nav svg{width:16px}
+  .dialog-body select{font-size:16px}
+  .foot{align-items:start}
+  .foot .icon{display:none}
+  .foot .link{white-space:nowrap}
+  .snapshot{gap:7px}
+  .capture small{font-size:10px}
+  .logo{gap:7px}
+  .map-bar .controls{gap:5px}
+  input,select{font-size:16px}
+}
+@media(max-width:380px){
+  .nav svg,.map-bar .btn svg{display:none}
+  .map-bar h1{font-size:14px}
+  .map-bar{padding-inline:10px}
+  .stat{font-size:10px}
+  .bank .stack{grid-template-columns:1fr}
+  .capture time{font-size:10px}
+  .nav{gap:8px}
+  .snapshot{max-width:55%}
+  .canvas{padding-inline:11px}
+  .logo{font-size:18px}
+  .map .btn{font-size:11px}
+  .map-bar .controls{gap:3px}
+  .tag{font-size:10px}
+}
+/* The same read-only workspace runs from a file and in Device Monitor. */
+.logo span{line-height:1.12}
+.logo small{display:block;font-size:10px;font-weight:650;letter-spacing:.065em;text-transform:uppercase;color:var(--sub);margin-top:4px}
+main{padding-top:17px}
+#sync{margin-bottom:17px;gap:11px;font-size:13px;color:var(--sub)}
+#mode,#refresh{flex:none}
+#refresh{margin-left:auto;min-height:34px;padding:5px 9px;gap:6px;border-radius:8px}
+#refresh:hover{background:var(--pale)}
+#refresh .icon{width:16px}
+#sync.attention{background:#fab2191a;border:1px solid #fab21966;border-radius:11px;padding:9px 12px;color:var(--warning)}
+#notice{overflow-wrap:anywhere}
+.stats .stat{padding-inline:clamp(8px,1vw,16px)}
+.stats .stat:last-child{padding-right:0}
+.tools .search{flex-shrink:2}
+.section-head,.health-controls,.chips{flex-wrap:wrap}
+.segmented,.actions,.add-row,.plots,.compare-head,.comparison>div{display:grid;gap:8px}
+.segmented{border-radius:10px;padding:4px;grid-template-columns:repeat(3,1fr);gap:2px;background:var(--surface-2)}
+.segmented button{padding:8px 14px;font-weight:600;font-size:13px;color:var(--sub);text-align:center;border-radius:7px}
+.segmented button:hover{background:var(--grid)}
+.segmented button[aria-pressed=true]{background:var(--surface-1);color:var(--blue);box-shadow:0 1px 4px #17234419}
+.inventory-note{font-size:13px;color:var(--sub);padding:0 22px 16px}
+.actions{grid-template-columns:1fr 1fr;margin-top:9px}
+.actions .btn{padding-inline:6px;gap:6px}
+.actions .icon{width:16px}
+.evidence-label,.placement{font-size:12px;color:var(--sub);margin-top:8px}
+.placement .link{display:flex;align-items:center;overflow-wrap:anywhere}
+.placement .icon{width:14px}
+.identity .status{flex-shrink:1;max-width:58%}
+.identity .eyebrow{flex:1}
+/* Historical resources and health states */
+.cpu{--series:var(--cpu)}
+.ram{--series:var(--mem)}
+.disk{--series:var(--accent)}
+.preview{padding:13px 0 0;display:block}
+.preview:hover .eyebrow{color:var(--blue)}
+.mini{display:grid;grid-template-columns:32px 1fr 58px;align-items:center;gap:8px;font-size:12px;color:var(--sub);margin-top:8px}
+.mini b{text-align:right;color:var(--series)}
+.mini svg,.plot svg{width:100%;height:31px;overflow:visible}
+.mini path,.plot path{vector-effect:non-scaling-stroke;fill:none;stroke:var(--series);stroke-linejoin:round;stroke-linecap:round;stroke-width:2}
+path.grid{stroke:var(--border);stroke-width:1}
+.plot path.point{stroke-width:6}
+.states{display:flex;gap:1px;margin-top:8px;border-radius:3px;overflow:hidden}
+.states .dot{flex:1;height:8px;border-radius:0}
+path.cursor{stroke:var(--sub);stroke-width:1.2;stroke-dasharray:3 3}
+.health{display:grid;gap:19px;max-width:1120px;margin:auto;overflow-wrap:anywhere}
+.health .section-head p{margin-top:6px}
+.health-controls,.readout{padding:0 22px 20px}
+.health-controls{display:flex;align-items:end;justify-content:space-between;gap:12px}
+.health-controls label{display:grid;gap:5px;font-size:13px;font-weight:650;max-width:100%}
+.health-controls select{width:100%;font-weight:400}
+.health-controls label{width:min(100%,400px);grid-template-columns:minmax(0,1fr)}
+.readout{border-top:1px solid var(--rule);padding-top:18px}
+.readout .flex{flex-wrap:wrap}
+#reading{margin:13px 0 16px}
+.plots{grid-template-columns:repeat(3,1fr);gap:14px;margin-top:12px}
+.plot{padding:14px;background:var(--surface-1);border-radius:12px;color:var(--series);font-size:13px;font-weight:600}
+.plot strong{font-size:20px;letter-spacing:-.04em}
+.plot svg,.plot .tiny{margin-top:12px;height:95px;display:block}
+#cursor{display:block;box-shadow:none;min-height:34px;margin:0;padding:0;accent-color:var(--blue)}
+.timeline .check{font-size:13px;cursor:pointer}
+.event{display:grid;grid-template-columns:190px 1fr minmax(230px,32%);gap:12px;padding:15px 22px;align-items:center;font-size:13px;border-top:1px solid var(--rule)}
+.event .flex{justify-content:flex-end}
+.event time{color:var(--sub)}
+.event .link{overflow-wrap:anywhere}
+/* Comparison and multi-target maintenance */
+.dialog-body .pin{font-size:12px;background:var(--surface-2);padding:9px 12px;border-radius:9px}
+.chips,.chip{display:flex;align-items:center;gap:7px}
+.chip{font-size:13px;color:var(--blue);background:var(--pale);border-radius:8px;font-weight:600;overflow-wrap:anywhere;padding:9px 11px}
+.chip:hover{background:var(--grid)}
+.chip .icon{width:15px}
+.add-row{grid-template-columns:1fr auto;align-items:end;margin-top:15px}
+.add-row .btn{min-height:44px}
+.comparison>div{grid-template-columns:1fr 1fr;font-size:13px;padding:12px 0;gap:5px 12px;overflow-wrap:anywhere;border-top:1px solid var(--rule)}
+.comparison small{display:block;color:var(--sub);font-size:11px;font-weight:500;margin-top:3px}
+.comparison b{grid-column:1/-1;color:var(--sub)}
+.comparison .diff b{color:var(--blue)}
+.comparison>div>div{font-family:var(--mono);font-size:12px;white-space:pre-wrap}
+.dialog-body p{overflow-wrap:anywhere}
+@media(max-width:1150px){
+  .stats .stat{padding-inline:8px}
+  .tools{flex-wrap:wrap}
+  .tools .search{flex-basis:210px}
+  header .wrap{gap:22px}
+}
+@media(max-width:1020px){
+  .stats .stat{padding-inline:14px}
+  .stats .stat:first-child{padding-left:0}
+}
+@media(max-width:920px){
+  header .wrap{flex-wrap:wrap;padding-top:12px;gap:5px 14px}
+  .nav{order:3;width:100%;gap:22px}
+  .nav button{min-height:46px}
+  .event{grid-template-columns:1fr 1fr}
+  .event .flex{grid-area:1/2/3/3}
+}
+@media(max-width:810px){
+  .inventory-note,.health-controls,.readout,.event{padding-inline:16px}
+  .identity .actions{max-width:100%}
+  .event{gap:6px 12px}
+}
+@media(max-width:650px){
+  header .wrap{gap:6px 0}
+  .nav{gap:6px}
+  .nav button{font-size:12px;gap:5px}
+  .tools .search{flex-basis:100%}
+  .stats .stat{padding:0}
+  .row.inventory .kind small{display:inline;margin-left:6px}
+  .row.inventory .status{max-width:105px}
+  .logo small{font-size:9px}
+  #sync{gap:7px;font-size:12px;flex-wrap:wrap}
+  #notice{order:3;width:100%}
+  #refresh{margin-block:-3px;padding-right:2px}
+  .plots{grid-template-columns:1fr;gap:8px}
+  .plot{padding:8px 12px}
+  .plot svg{height:52px;margin-top:4px}
+  .plot .tiny{height:auto;margin:0 0 5px}
+  .plot strong{font-size:17px}
+  .event{display:flex;align-items:start;flex-direction:column;gap:7px}
+  .event .flex{max-width:100%}
+  .health time{font-size:11px}
+  .segmented{width:100%}
+  .segmented button{padding-inline:7px;min-height:34px}
+  .section-head{gap:13px}
+  .dialog-body{padding:14px}
+  dialog .section-head{padding:13px 15px}
+  dialog .section-head h2{font-size:18px}
+}
+@media(max-width:420px){
+  .nav .icon{display:none}
+  .stats .stat{font-size:10px}
+  .capture time{font-size:10px}
+  .row.inventory .status{max-width:83px}
+  .logo{font-size:17px}
+  .logo small{font-size:8px}
+  .core .status{max-width:85px}
+}
+@media(max-width:360px){
+  .stats{display:grid;grid-template-columns:repeat(3,1fr)}
+  .nav button{font-size:11px}
+  .capture time{font-size:9px}
+  .logo svg{width:24px}
+}
+@media(prefers-reduced-motion:reduce){
+  *{transition:none!important}
+}
+/* Dashboard navigation remains in the host; keep standalone identity offline. */
+.embedded .logo{display:none}
+.embedded header{background:var(--page);border:0}
+.embedded .wrap{width:calc(100% - 48px)}
+.embedded header .wrap{gap:12px;padding-block:6px;flex-wrap:wrap}
+.embedded .nav{align-self:center;gap:0;border:1px solid var(--border);border-radius:8px;overflow:hidden;width:auto;max-width:100%}
+.embedded .nav button{flex:auto;justify-content:center;min-height:34px;padding:6px 10px;font-weight:400;color:var(--text-muted)}
+.embedded .nav button[aria-current],.embedded .nav button:hover{color:var(--ink);background:var(--surface-2)}
+.embedded .nav button[aria-current]:after{display:none}
+.embedded main{padding-top:10px}
+.embedded #sync,.embedded .tools{margin-bottom:14px}
+.embedded .readonly{background:none;padding:0;color:var(--text-muted)}
+.embedded .capture small{text-transform:none;letter-spacing:normal;font-weight:400}
+.map{border:1px solid var(--border);box-shadow:none}
+.btn:not(.primary),.slot,input,select,.segmented button[aria-pressed=true]{background:var(--surface-2);border-radius:8px}
+.btn:not(.primary):hover,.slot:hover{background:var(--grid)}
+.plot strong,.plot .tiny{color:var(--ink)}
+@media(max-width:1100px){.embedded .nav{width:100%;order:0}.embedded .snapshot{margin:0;justify-content:space-between;width:100%}.embedded .capture{display:flex;gap:6px;align-items:center}.embedded header .wrap{gap:8px}}
+@media(max-width:660px){.embedded .wrap{width:calc(100% - 24px)}.embedded .nav button{padding:6px 3px;min-height:40px}.embedded .nav{flex-wrap:wrap}.embedded .snapshot{flex-wrap:wrap;gap:6px}.embedded .capture small{display:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap">
+  <div class="logo"><svg viewBox="0 0 36 40" fill="none" aria-hidden="true"><path fill="#3653d7" d="M18 0 35 9.6v20L18 40 1 29.6v-20z"/><path d="m1 9.6 17 10 17-10L18 0" fill="#6588ff"/><path fill="#253fbf" d="M18 19.6v20L35 29.5V9.6"/><path d="m18 8.6 9.8 5.7v11.3L18 31.4 8.2 25.6V14.3zM8.2 14.3l9.8 5.8 9.8-5.8M18 20v11.4" stroke="white" stroke-linejoin="round" stroke-width="2"/></svg><span>Lab twin<small>Device Monitor</small></span></div>
+  <nav class="nav" id="nav" aria-label="Snapshot views"></nav>
+  <div class="snapshot flex"><span class="readonly flex" id="lock"></span><div class="capture"><small>Captured · UTC</small><time id="stamp"></time></div></div>
+</div></header>
+<main class="wrap" id="main" tabindex="-1">
+  <div id="sync" class="flex" role="status"><span id="mode" class="status"></span><span id="notice"></span><button id="refresh" class="link flex" data-action="refresh" hidden></button></div>
+  <div id="tools" class="tools" role="search" aria-label="Filter nodes">
+    <label class="search" id="searchBox"><input type="search" id="search" autocomplete="off" aria-label="Search nodes, IDs, sources and metrics" placeholder="Search nodes, IDs, states…"></label>
+    <select id="kind" aria-label="Filter by kind"></select><select id="status" aria-label="Filter by status"></select>
+    <button class="link" id="reset" data-action="reset" hidden>Clear filters</button>
+    <div class="stats flex" id="stats"></div>
+  </div>
+  <div id="workspace"></div>
+  <div class="foot flex" id="foot"></div>
+  <div role="status" class="sr" id="announce"></div>
+</main>
+<dialog aria-labelledby="toolTitle" id="dialog"><div id="dialogTitle" class="section-head"></div><div class="dialog-body" id="dialogBody"></div></dialog>
+<noscript>Lab twin needs JavaScript to display its dependency map and evidence.</noscript>
+<script type="application/json" id="data">__DATA__</script>
+<script id="twin-logic">
+'use strict';
+function model(data) {
+  const nodes=data.nodes.map((n,i)=>({...n,i,label:n.label||n.id,kind:n.kind||'unspecified',status:n.status||'unknown'}));
+  const byId=new Map(nodes.map(n=>[n.id,n]));
+  const inputs=new Map(nodes.map(n=>[n.id,[]])),users=new Map(nodes.map(n=>[n.id,[]]));
+  for(const edge of data.edges) {
+    inputs.get(edge.from).push(edge);
+    users.get(edge.to).push(edge);
+  }
+  // Store one predecessor per node, not all possible paths. Includes the root as a visited sentinel.
+  function walk(roots,reverse,soft) {
+    const adj=reverse?users:inputs;
+    const queue=Array.from(roots), prev=new Map(queue.map(id=>[id,null]));
+    for(let i=0;i<queue.length;i++) {
+      for(const edge of adj.get(queue[i])) {
+        if(edge.soft&&!soft) continue;
+        const next=reverse?edge.from:edge.to;
+        if(prev.has(next)) continue;
+        prev.set(next,edge);
+        queue.push(next);
+      }
+    }
+    return prev;
+  }
+  function recover(prev,id,reverse) {
+    if(!prev.has(id)) return null;
+    const path=[];
+    for(let edge=prev.get(id);edge;edge=prev.get(reverse?edge.to:edge.from)) path.push(edge);
+    return reverse?path:path.reverse();
+  }
+  function impact(start) {
+    const roots=new Set(typeof start==='string'?[start]:start);
+    const required=walk(roots,true,false), reachable=walk(roots,true,true);
+    const hard=new Set(),soft=new Set();
+    for(const id of reachable.keys()) if(!roots.has(id)) (required.has(id)?hard:soft).add(id);
+    // A required route wins even if a shorter route contains a soft link.
+    return {hard,soft,path:id=>recover(hard.has(id)?required:reachable,id,true)};
+  }
+  function route(start,end,allowSoft=true) { return recover(walk([start],false,allowSoft),end,false); }
+  return {nodes,byId,inputs,users,impact,route};
+}
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+// Only the hub's script-only srcdoc gets the marked, two-route transport.
+// A downloaded file, a generic iframe or a plain fetch helper stays offline.
+const bridged=location.href==='about:srcdoc'&&parent!==window&&window.origin==='null'&&
+  typeof window.hubFetch==='function'&&window.hubFetch.twinBridge===true;
+if(bridged) document.documentElement.classList.add('embedded');
+const live=bridged||(/^https?:$/.test(location.protocol)&&/^\/twin\/?$/.test(location.pathname));
+let data, graph, nodes, byId, inputs, users, ordered, degrees, searchable;
+let baseline=null, telemetry=null, received=false, pending=null, request=null;
+let snapshotError='', historyError='', embeddedError='', selectionNotice='';
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const label=s=>/^(vm|vlan|wan|dns|vpn|nas|lan)$/i.test(s)?s.toUpperCase():String(s).slice(0,1).toUpperCase()+String(s).slice(1);
+const cmp=(a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true,sensitivity:'base'})||a.i-b.i;
+
+const paths={
+ health:'M2 12h5l3-8 4 16 3-8h5',refresh:'M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-14-5M4 13a8 8 0 0 0 14 5',
+ compare:'M3 5h7v14H3zM14 5h7v14h-7z',
+ map:'M9 12h6M5 8v8M19 8v8M5 12h14M2 2h6v6H2zM16 2h6v6h-6zM2 16h6v6H2zM16 16h6v6h-6z',
+ list:'M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1',
+ history:'M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5M12 7v5l3 2',
+ search:'M17 17l4.5 4.5M19 10.7a8.3 8.3 0 1 1-16.6 0 8.3 8.3 0 0 1 16.6 0Z',
+ lock:'M6 10h12q2 0 2 2v8q0 2-2 2H6q-2 0-2-2v-8q0-2 2-2zM7 10V7a5 5 0 0 1 10 0v3M12 15v2',
+ left:'m15 5-7 7 7 7',right:'m9 5 7 7-7 7',close:'M5 5l14 14M19 5 5 19',
+ swap:'M3 7h18l-4-4M21 17H3l4 4',
+ route:'M5 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6M19 22a3 3 0 1 0 0-6 3 3 0 1 0 0 6M8 5h10a3.5 3.5 0 0 1 0 7H6a3.5 3.5 0 0 0 0 7h10',
+ host:'M3 3h18v7H3zM3 14h18v7H3zM7 6.5h1M7 17.5h1',
+ vm:'M3 3h18v14H3zM12 17v4M8 21h8M9 7l3 3-3 3M14 13h2',
+ net:'M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8 16a6 6 0 0 1 8 0M11 20a1 1 0 1 0 2 0 1 1 0 0 0-2 0',
+ storage:'M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0',
+ service:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ box:'m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+ bolt:'M14 2 4 14h7l-1 8 10-12h-7z',
+ metrics:'M2 12h5l3-8 4 16 3-8h5',evidence:'M5 2h10l4 4v16H5zM14 2v5h5M9 12h6M9 16h6',
+ info:'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M12 11v6M12 7v.1'
+};
+const icon=k=>`<svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
+function glyph(n) {
+  const k=n.kind.toLowerCase();
+  const name=/storage|disk|mount|share|database|backup|volume/.test(k)?'storage':/network|vlan|gateway|router|switch|dns|wan/.test(k)?'net':/host|server|device|hardware/.test(k)?'host':/vm|virtual/.test(k)?'vm':/service|app|daemon/.test(k)?'service':'box';
+  return `<span class="glyph ${name}">${icon(name)}</span>`;
+}
+function tone(status) {
+  const s=status.trim().toLowerCase();
+  if(/^(up|running|healthy|active|ok|online|reachable)$/.test(s)) return 'good';
+  if(/^(down|failed|offline|error|unhealthy|crashed|dead)$/.test(s)) return 'bad';
+  if(/^(warning|warn|partial|degraded|restarting|starting|stopped|exited|inactive|created|paused|shut off|stale)$/.test(s)) return 'warn';
+  return s==='observed'?'seen':s==='documented'?'docs':'gray';
+}
+const unknown=n=>/^(unknown|unobserved|not observed|unverified|n\/a)$/i.test(state(n).trim());
+const observed=n=>['good','bad','warn','seen'].includes(tone(n.status));
+const documented=n=>tone(n.status)==='docs';
+// Coverage is evidence, not an operating state. Never infer health from documentation.
+function state(n) {
+  if(n.status.toLowerCase()!=='observed') return n.status;
+  const health=n.metrics?.Health, runtime=n.metrics?.State||n.state;
+  if(tone(runtime||'')==='bad') return runtime;
+  return health||runtime||n.status;
+}
+const failed=n=>tone(state(n))==='bad';
+const coverageFilters={observed,documented,unknown,failed};
+const physical=n=>/^(host|server|device|hardware|router|switch|gateway|ap|nas|physical|bare[- ]?metal)$/i.test(n.kind)||
+  (n.kind==='network'&&!/^(wan$|wifi-)|:/.test(n.id));
+const layer=n=>physical(n)?'Physical':'Logical';
+const badgeText=s=>`<span class="status ${tone(s)}" title="${esc(s)}"><i class="dot"></i><span class="clip">${esc(s)}</span></span>`;
+const badge=n=>badgeText(state(n));
+const strength=e=>`<span class="tag ${e.soft?'soft':''}">${e.soft?'Soft':'Hard'}</span>`;
+function date(iso) {
+  const d=new Date(iso||NaN);
+  return Number.isFinite(+d)?d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})+' · '+d.toISOString().slice(11,16)+' UTC':String(iso||'Not recorded');
+}
+function slot(action,name,title,disabled=false) {
+  return `<button class="slot" data-action="${action}" title="${title}" aria-label="${title}"${disabled?' disabled':''}>${icon(name)}</button>`;
+}
+const selectNode=n=>`data-node="${n.i}"`;
+const count=n=>`<span class="count">${n}</span>`;
+const nodeName=n=>`${n.label}${n.label===n.id?'':' · '+n.id}`;
+const degree=n=>degrees[n.i];
+let focus=null, view='map', back=[],forward=[],pages={users:0,inputs:0,links:0,list:0,events:0};
+let matches=[], historySearch='', coverage='', scope='all', allEvents=false, cursorTime=null;
+const PAGE=25, BANK=5;
+const views=[['map','Topology'],['list','Inventory'],['health','Health'],['history','Changes']];
+$('nav').innerHTML=views.map(([name,text])=>`<button data-action="${name}" id="tab-${name}">${icon(name)}${text}</button>`).join('');
+$('lock').innerHTML=icon('lock')+'Read-only';
+$('refresh').hidden=!live;
+$('searchBox').insertAdjacentHTML('afterbegin',icon('search'));
+$('foot').innerHTML=`${icon('info')}<p>Read-only · Observed is not necessarily healthy. Unknown does not mean down. Times in UTC.</p><button class="link" data-action="help">Map guide</button>`;
+
+// Reject malformed updates before replacing any of the working graph or history.
+const record=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
+const validTime=t=>typeof t==='string'&&/^\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:?\d{2})$/i.test(t)&&Number.isFinite(Date.parse(t));
+const text=t=>typeof t==='string'&&Boolean(t.trim());
+function validSnapshot(d) {
+  if(!record(d)||(d.timestamp!=null&&typeof d.timestamp!=='string')||!Array.isArray(d.nodes)||!Array.isArray(d.edges)) return false;
+  const ids=new Set();
+  for(const n of d.nodes) {
+    if(!record(n)||!text(n.id)||ids.has(n.id)||['kind','label','status','detail','source','state'].some(k=>n[k]!=null&&typeof n[k]!=='string')) return false;
+    if(n.metrics!=null&&(!record(n.metrics)||Object.values(n.metrics).some(v=>v!=null&&typeof v==='object')||
+        ['State','Health'].some(k=>n.metrics[k]!=null&&typeof n.metrics[k]!=='string'))) return false;
+    ids.add(n.id);
+  }
+  return d.edges.every(e=>record(e)&&ids.has(e.from)&&ids.has(e.to)&&text(e.relation)&&
+    (e.soft==null||typeof e.soft==='boolean')&&(e.source==null||typeof e.source==='string'))&&
+    (d.history==null||Array.isArray(d.history)&&d.history.every(g=>record(g)&&typeof g.timestamp==='string'&&
+      Array.isArray(g.changes)&&g.changes.every(t=>typeof t==='string')));
+}
+const resources=['cpu','ram','disk'];
+function validHistory(h) {
+  if(!record(h)||!validTime(h.timestamp)||!record(h.series)||!Array.isArray(h.events)||
+    !h.events.every(e=>record(e)&&validTime(e.t)&&[e.id,e.from,e.to].every(text))) return false;
+  for(const samples of Object.values(h.series)) {
+    if(!Array.isArray(samples)||!samples.every(p=>record(p)&&validTime(p.t)&&text(p.state)&&
+      resources.every(k=>p[k]===null||Number.isFinite(p[k])&&p[k]>=0&&p[k]<=100))) return false;
+    samples.sort((a,b)=>Date.parse(a.t)-Date.parse(b.t));
+  }
+  h.events.sort((a,b)=>Date.parse(b.t)-Date.parse(a.t));
+  return true;
+}
+function load(d) {
+  selectionNotice='';
+  data=d; graph=model(d); ({nodes,byId,inputs,users}=graph);
+  ordered=nodes.slice().sort(cmp);
+  degrees=nodes.map(n=>inputs.get(n.id).length+users.get(n.id).filter(e=>e.from!==n.id).length);
+  searchable=new Map(nodes.map(n=>[n.id,[n.id,n.label,n.kind,n.status,n.source,n.detail,...Object.entries(n.metrics||{}).flat()].join(' ').toLowerCase()]));
+  const remap=n=>byId.get(n?.id);
+  back=back.map(remap).filter(Boolean); forward=forward.map(remap).filter(Boolean);
+  if(focus&&!remap(focus)) {
+    pages.inputs=pages.users=pages.links=pages.events=0; cursorTime=null;
+    selectionNotice=`${focus.label} is no longer in this snapshot. ${nodes.length?'Selection reset.':''}`;
+  }
+  focus=remap(focus)||nodes.reduce((best,n)=>!best||degree(n)>degree(best)?n:best,null);
+  $('stamp').textContent=validTime(d.timestamp)?date(d.timestamp).replace(' UTC',''):'Not recorded';
+  $('stamp').dateTime=$('stamp').title=d.timestamp||'';
+  for(const [key,heading] of [['kind','All kinds'],['status','All statuses']]) {
+    const before=$(key).value;
+    const values=Array.from(new Set(nodes.flatMap(n=>key==='status'?[n.status,state(n)]:[n[key]]))).sort();
+    if(before&&!values.includes(before)) values.push(before);
+    $(key).innerHTML=`<option value="">${heading}</option>`+values.map(v=>`<option value="${esc(v)}">${esc(label(v))}</option>`).join('');
+    $(key).value=before;
+  }
+  $('stats').innerHTML=`<button class="stat" data-action="list"><b>${nodes.length}</b>Nodes</button><span class="stat"><b>${data.edges.length}</b>Links</span>`+
+    Object.entries(coverageFilters).map(([key,filter])=>{
+      const style={observed:'seen',documented:'docs',unknown:'gray',failed:'bad'}[key];
+      const total=nodes.filter(filter).length;
+      return !total&&['documented','failed'].includes(key)?'':`<button class="stat" data-action="${key}"><i class="dot ${style}"></i><b>${total}</b>${label(key)}</button>`;
+    }).join('');
+}
+function clampPage(name,total,size=PAGE) {
+  pages[name]=Math.max(0,Math.min(pages[name],Math.ceil(total/size)-1));
+  return pages[name]*size;
+}
+function pager(name,total,size,compact=false) {
+  const p=pages[name], max=Math.ceil(total/size), label=({users:'dependents',inputs:'dependencies',links:'connections',list:'nodes',events:'events'})[name];
+  if(max<2) return '';
+  return `<div class="${compact?'pag':'flex pages'}">${slot(name+'-prev','left','Previous '+label,p===0)}<span>${p+1} / ${max}</span>${slot(name+'-next','right','Next '+label,p+1>=max)}</div>`;
+}
+function bank(name,heading,edges) {
+  const start=clampPage(name,edges.length,BANK);
+  const cards=edges.slice(start,start+BANK).map(e=>{
+    const n=byId.get(name==='users'?e.from:e.to);
+    const desc=`${nodeName(n)} · ${n.kind} · ${state(n)} | ${byId.get(e.from).label} ${e.relation} ${byId.get(e.to).label} (${e.soft?'soft':'hard'}) | ${e.source||'Source not recorded'}`;
+    return `<button class="node ${e.soft?'soft':''}" ${selectNode(n)} title="${esc(desc)}" aria-label="Focus ${esc(desc)}">${glyph(n)}<span class="txt"><strong class="clip">${esc(n.label)}</strong><small class="clip">${e.soft?'Soft · ':''}${esc(e.relation)}</small></span><i class="dot ${tone(state(n))}"></i></button>`;
+  }).join('');
+  return `<div class="bank ${name}"><div class="title">${heading}<b>${edges.length}</b></div><div class="stack">${cards||`<div class="vacant">No ${heading.toLowerCase()} recorded</div>`}</div>${pager(name,edges.length,BANK,true)}</div>`;
+}
+function mapView(n) {
+  return `<section class="map" aria-label="Direct dependency map">
+    <div class="map-bar flex apart"><div class="flex"><span class="mark">${icon('map')}</span><h1>Dependency map</h1></div>
+     <div class="controls flex">${slot('back','left','Previous node',!back.length)}${slot('forward','right','Next node',!forward.length)}<button class="btn" data-action="trace">${icon('route')}Trace path</button></div></div>
+    <div class="canvas" id="canvas"><svg class="wires" id="wires" aria-hidden="true"></svg>
+     <div class="circuit">
+     ${bank('users','Dependents',users.get(n.id))}
+     <div class="bank focus"><div class="title">Selected node</div><div class="stack">
+       <button class="core" data-action="inspect" aria-label="Inspect ${esc(n.label)}" title="View node details">${glyph(n)}<strong class="clip">${esc(n.label)}</strong><small class="clip">${layer(n)} · ${esc(label(n.kind))}</small>${badge(n)}</button></div></div>
+     ${bank('inputs','Dependencies',inputs.get(n.id))}
+    </div></div>
+    <div class="legend"><span class="pair"><i class="sample"></i>Hard dependency</span><span class="pair"><i class="sample dashed"></i>Soft dependency</span><span class="guide">Select a node to explore its links</span></div>
+  </section>`;
+}
+function draw() {
+  const svg=$('wires');
+  if(!svg||!svg.clientWidth) return;
+  const box=svg.getBoundingClientRect(),core=document.querySelector('.core').getBoundingClientRect();
+  let wire='';
+  for(const side of ['users','inputs']) {
+    const incoming=side==='users';
+    const cards=document.querySelectorAll('.'+side+' .node');
+    cards.forEach((el,i)=>{
+      const r=el.getBoundingClientRect(),soft=el.classList.contains('soft');
+      const port=core.top+core.height*(i+1)/(cards.length+1)-box.top;
+      const mid=r.top+r.height/2-box.top;
+      const a=(incoming?r.right:core.right)-box.left,b=(incoming?core.left:r.left)-box.left;
+      const y=incoming?mid:port,z=incoming?port:mid,c=(b-a)*.55;
+      const color=soft?'var(--optional)':'var(--line)';
+      wire+=`<path d="M${a},${y} C${a+c},${y} ${b-c},${z} ${b-5},${z}" stroke="${color}" stroke-width="1.6" ${soft?'stroke-dasharray="4 4"':''} fill="none"/><circle cx="${a+1}" cy="${y}" r="2.6" fill="${color}"/><path d="M${b},${z}l-7,-4v8Z" fill="${color}"/>`;
+    });
+  }
+  svg.innerHTML=wire;
+}
+const resize=new ResizeObserver(draw);
+// Show only explicit placement; do not infer a host from an ID prefix or a LAN link.
+function placement(n) {
+  const edges=inputs.get(n.id).filter(e=>/^(runs on|KVM guest of|Compose on|provided by container)$/i.test(e.relation));
+  return edges.length?`<div class="placement">${edges.map(e=>{
+    const to=byId.get(e.to);
+    const retained=validTime(e.last_seen)||/current placement unknown/i.test(e.source||'');
+    return `<button class="link" ${selectNode(to)} title="${esc(e.source)}">${retained?'Last known · ':''}${esc(label(e.relation))} · ${esc(to.label)} ${icon('right')}</button>`;
+  }).join('')}</div>`:'';
+}
+// Only the hub supplies these two explicitly bound roles. No hostname guessing,
+// cross-node rollup or inference of wall power from the CPU sensor.
+function monitorSample(n) {
+  const role=n.id==='nas'?'nas':n.id==='raspberrypi'?'pi':null;
+  if(!live||!received||!role||n.kind!=='host') return '';
+  const report=data.deviceMonitor?.[role];
+  if(!record(report)||report.source!=='device-monitor'||!Number.isFinite(report.ageMs)||report.ageMs<0) return '';
+  const fresh=report.fresh===true&&!snapshotError;
+  const value=(v,unit)=>Number.isFinite(v)?`${Math.round(v*10)/10} ${unit}`:'—';
+  const fields=[['CPU',report.cpuPct,'%'],['RAM',report.memoryPct,'%'],['Temperature',report.cpuTempC,'°C'],['CPU sensor',report.cpuPowerW,'W']];
+  return `<section class="chunk monitor"><h3 class="flex">${icon('host')}Device Monitor</h3>
+    ${fresh?`<p>Report age at refresh: ${Math.floor(report.ageMs/1000)}s</p><dl class="facts">${fields.map(([k,v,u])=>`<div><dt>${k}</dt><dd>${value(v,u)}</dd></div>`).join('')}</dl>`:
+    '<p>Stale report · sensor readings unavailable.</p>'}</section>`;
+}
+function inspector(n) {
+  const facts=Object.entries(n.metrics||{});
+  return `<aside id="inspector" tabindex="-1" class="paper inspector" aria-labelledby="selected">
+  <div class="identity"><div class="flex apart"><span class="eyebrow break">${layer(n)} · ${esc(n.kind)}</span>${badge(n)}</div>
+   <h2 id="selected">${esc(n.label)}</h2><div class="id mono">${esc(n.id)}</div>
+   ${unknown(n)?'<div class="hint">No verified state for this snapshot. Unknown does not mean offline.</div>':documented(n)?'<div class="hint">Documented only. This snapshot does not confirm the current operating state.</div>':''}
+   ${unknown(n)&&validTime(n.last_seen)?`<div class="evidence-label">Last seen ${esc(date(n.last_seen))}</div>`:''}
+   ${observed(n)?`<div class="evidence-label">${esc(label(n.status))} at capture${failed(n)?' · Check the source before assuming an outage.':''}</div>`:''}
+   ${placement(n)}
+   <button class="btn primary wide" data-action="impact">${icon('bolt')}Simulate maintenance</button>
+   <div class="actions"><button class="btn" data-action="health">${icon('metrics')}Health</button><button class="btn" data-action="compare">${icon('compare')}Compare</button></div>
+   ${preview(n)}
+  </div>
+  ${monitorSample(n)}
+  <section class="chunk"><h3 class="flex">${icon('metrics')}Snapshot metrics</h3>
+   ${facts.length?`<dl class="facts">${facts.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)||'—'}</dd></div>`).join('')}</dl>`:'<p>No metrics recorded.</p>'}</section>
+  <section class="chunk"><h3 class="flex">${icon('evidence')}Evidence</h3><p>${esc(n.detail||'No additional detail recorded.')}</p><p class="source"><b>Source</b>${esc(n.source||'Not recorded')}</p></section>
+  </aside>`;
+}
+function connections(n) {
+  const links=[...inputs.get(n.id).map(e=>[e,'Depends on',e.to]),...users.get(n.id).filter(e=>e.from!==n.id).map(e=>[e,'Used by',e.from])];
+  const start=clampPage('links',links.length);
+  const rows=links.slice(start,start+PAGE).map(([e,direction,id])=>{
+    const other=byId.get(id);
+    return `<button class="row conn" ${selectNode(other)} title="${esc(nodeName(other))}"><span><b>${esc(other.label)}</b><small>${direction} · ${esc(other.kind)}</small></span><span class="relation">${strength(e)}${esc(e.relation)}</span><span class="muted evidence">${esc(e.source||'Source not recorded')}</span><span class="go">${icon('right')}</span></button>`;
+  }).join('');
+  return `<section class="paper connections"><div class="section-head"><h2>Direct connections ${count(links.length)}</h2></div>${rows?`<div class="row head conn" aria-hidden="true"><span>Node</span><span>Relation</span><span>Evidence source</span></div>${rows}`:'<div class="empty">No direct connections recorded for this node.</div>'}${pager('links',links.length,PAGE)}</section>`;
+}
+function filtered() { return Boolean($('search').value.trim()||$('kind').value||$('status').value||coverage||scope!=='all'); }
+function inventory() {
+  const query=$('search').value.trim().toLowerCase(),kind=$('kind').value,status=$('status').value;
+  matches=ordered.filter(n=>(scope==='all'||layer(n).toLowerCase()===scope)&&(!kind||n.kind===kind)&&(!status||n.status===status||state(n)===status)&&(!coverage||coverageFilters[coverage](n))&&searchable.get(n.id).includes(query));
+  const start=clampPage('list',matches.length);
+  const rows=matches.slice(start,start+PAGE).map(n=>`<button class="row inventory" ${selectNode(n)} title="Explore ${esc(nodeName(n))}"><span class="pair">${glyph(n)}<span><b>${esc(n.label)}</b><small class="mono id">${esc(n.id)}</small></span></span><span class="kind">${esc(n.kind)}<small>${layer(n)}</small></span>${badge(n)}<span class="num">${degree(n)}</span><span class="go">${icon('right')}</span></button>`).join('');
+  const name=coverage?label(coverage)+' nodes':filtered()?'Matching nodes':'Inventory';
+  return `<section class="paper"><div class="section-head"><h1>${name} ${count(matches.length+' / '+nodes.length)}</h1><div class="segmented" role="group" aria-label="Browse by layer">${[['all','All'],['physical','Physical'],['logical','Logical']].map(([id,name])=>`<button data-action="${id}" aria-pressed="${scope===id}">${name}</button>`).join('')}</div></div>
+   <p class="inventory-note">${scope==='all'?'Select a node to open its map.':scope==='physical'?'Hosts, devices and network equipment.':'VMs, services, containers, routes and other logical resources.'} The map always includes both layers.</p>
+   ${rows?`<div class="row head inventory"><span>Node</span><span>Kind / layer</span><span>State / coverage</span><span>Links</span></div>${rows}`:'<div class="empty">No nodes match these filters.<button class="btn" data-action="reset">Clear filters</button></div>'}${pager('list',matches.length,PAGE)}</section>`;
+}
+function changeGroups() {
+  const q=historySearch.trim().toLowerCase();
+  const groups=(data.history||[]).map(entry=>({...entry,changes:entry.changes.filter(t=>t.toLowerCase().includes(q))})).filter(g=>g.changes.length).sort((a,b)=>Date.parse(b.timestamp)-Date.parse(a.timestamp));
+  const entries=groups.map((g,i)=>`<details ${i===0||q?'open':''}><summary><time title="${esc(g.timestamp)}">${esc(date(g.timestamp))}</time> ${count(g.changes.length)}</summary><ul>${g.changes.map(t=>{
+    const type=t.startsWith('New observation:')?'New':t.startsWith('No longer observed')?'Missing':t.startsWith('Initial snapshot')?'Baseline':'Change';
+    return `<li class="entry"><span class="tag">${type}</span>${esc(t)}</li>`;
+  }).join('')}</ul></details>`).join('');
+  return entries||`<div class="empty">${q?'No matching changes.':'No changes recorded.'}</div>`;
+}
+function historyView() {
+  return `<section class="paper history"><div class="section-head"><div><h1>Changes</h1><p>Recorded differences between snapshots. Missing observations do not confirm removal.</p></div><label class="search">${icon('search')}<input id="historySearch" type="search" aria-label="Search changes" placeholder="Search changes…" value="${esc(historySearch)}"></label></div><div id="changes">${changeGroups()}</div></section>`;
+}
+// Each y axis is fixed at 0–100%. Preserve isolated points and break at nulls.
+const resourceName={cpu:'CPU',ram:'RAM',disk:'Disk'};
+const percent=v=>v==null?'—':`${Math.round(v*10)/10}%`;
+const samplesFor=n=>telemetry&&Object.hasOwn(telemetry.series,n.id)?telemetry.series[n.id]:[];
+function spark(samples,key,index=null) {
+  if(!samples.some(p=>p[key]!=null)) return '<span class="muted tiny">No readings</span>';
+  const start=Date.parse(samples[0].t), duration=Date.parse(samples.at(-1).t)-start;
+  const x=p=>duration?Math.round((Date.parse(p.t)-start)/duration*4000)/10:200;
+  let d='', pen=false;
+  for(const p of samples) {
+    if(p[key]==null) { pen=false; continue; }
+    d+=`${pen?'L':'M'}${x(p)},${100-p[key]}${pen?'':'h0'}`;
+    pen=true;
+  }
+  const cursor=index==null?'':`<path class="cursor" d="M${x(samples[index])},0v100"/>`;
+  const selected=index==null?null:samples[index];
+  const mark=selected?.[key]!=null?`<path class="point" d="M${x(selected)},${100-selected[key]}h0"/>`:'';
+  return `<svg viewBox="-3 -4 406 108" preserveAspectRatio="none" aria-hidden="true"><path class="grid" d="M0 0H400M0 50H400M0 100H400"/>${cursor}<path class="trend" d="${d}"/>${mark}</svg>`;
+}
+function preview(n) {
+  const samples=samplesFor(n).slice(-60);
+  if(!samples.length) return '';
+  const curves=resources.filter(k=>samples.some(p=>p[k]!=null)).map(k=>`<span class="mini ${k}">${resourceName[k]}${spark(samples,k)}<b>${percent(samples.at(-1)[k])}</b></span>`).join('');
+  return curves?`<button class="preview wide" data-action="health"><span class="eyebrow">${samples.length} ${samples.length===1?'sample':'samples'} · ${esc(age(samples.at(-1).t))}</span>${curves}</button>`:'';
+}
+function timeline(n) {
+  const events=(telemetry?.events||[]).filter(e=>allEvents||e.id===n.id);
+  const start=clampPage('events',events.length);
+  return `<section class="paper timeline"><div class="section-head"><h2>Health timeline ${count(events.length)}</h2>
+    <label class="check flex"><input id="allEvents" type="checkbox" ${allEvents?'checked':''}>All nodes</label></div>
+    <p class="inventory-note">Newest first · Recorded transitions, not a continuous uptime check.</p>
+    <div id="timeline">${events.slice(start,start+PAGE).map(e=>{
+      const item=byId.get(e.id);
+      return `<div class="event"><time>${esc(date(e.t))}</time>${item?`<button class="link" ${selectNode(item)}>${esc(nodeName(item))}</button>`:`<span>${esc(e.id)} · not in snapshot</span>`}
+        <div class="flex">${badgeText(e.from)}<span aria-label="changed to">→</span>${badgeText(e.to)}</div></div>`;
+    }).join('')||`<div class="empty">${telemetry?'No transitions recorded for this selection.':'No event history available.'}</div>`}</div>${pager('events',events.length,PAGE)}</section>`;
+}
+function readingLabel(p) {
+  return [date(p.t),p.state,...resources.map(k=>resourceName[k]+' '+(p[k]==null?'no reading':percent(p[k])))].join(', ');
+}
+function charts(samples,index) {
+  const p=samples[index];
+  return `<div id="reading"><div class="flex apart"><time>${esc(date(p.t))}</time>${badgeText(p.state)}</div>
+    <div class="plots">${resources.map(k=>`<div class="plot ${k}"><div class="flex apart">${resourceName[k]}<strong>${percent(p[k])}</strong></div>${spark(samples,k,index)}</div>`).join('')}</div></div>`;
+}
+function healthView(n) {
+  const samples=samplesFor(n), last=samples.at(-1);
+  let index=samples.findIndex(p=>p.t===cursorTime);
+  if(index<0) { index=samples.length-1; cursorTime=null; }
+  const empty=!live?'Offline snapshot · Resource history and health events are not embedded. See the map for captured metrics.':
+    telemetry?'No samples recorded for this node. Missing data does not imply a failure.':historyError?'History unavailable. Retry the refresh above.':'Waiting for history…';
+  return `<div class="health"><section class="paper"><div class="section-head"><div><h1>Resource history</h1>
+    <p class="tiny">${esc(n.label)} · ${esc(n.kind)}</p></div><button class="btn" data-action="map">${icon('map')}Open map</button></div>
+    <div class="health-controls">${picker('healthNode','Node',n)}${telemetry?`<span class="tiny muted">History captured ${esc(date(telemetry.timestamp))}</span>`:''}</div>
+    ${last?`<div class="readout"><div class="tiny muted">${samples.length} ${samples.length===1?'sample':'samples'} · Latest ${esc(age(last.t))} ${isStale(last.t)?'· Stale':''} · 0–100% · Gaps are missing readings</div>
+    <div id="charts">${charts(samples,index)}</div>
+    <label class="tiny" for="cursor">Sampled states · Drag or use arrow keys to inspect</label>
+    <div class="states" aria-hidden="true">${samples.map(p=>`<span class="dot ${tone(p.state)}" title="${esc(readingLabel(p))}"></span>`).join('')}</div>
+    <input type="range" id="cursor" min="0" max="${samples.length-1}" value="${index}" aria-valuetext="${esc(readingLabel(samples[index]))}" ${samples.length===1?'disabled':''}>
+    <div class="flex apart"><time>${esc(date(samples[0].t))}</time><time>${esc(date(last.t))}</time></div></div>`:`<p class="empty">${empty}</p>`}</section>
+    ${timeline(n)}</div>`;
+}
+function show() {
+  resize.disconnect();
+  matches=[];
+  const list=view==='list'||filtered(), page=['history','health'].includes(view)?view:list?'list':'map';
+  for(const [id] of views) {
+    if(id===page) $('tab-'+id).setAttribute('aria-current','page'); else $('tab-'+id).removeAttribute('aria-current');
+  }
+  $('tools').hidden=['health','history'].includes(page);
+  $('tools').classList.toggle('has-filter',filtered());
+  $('reset').hidden=!filtered();
+  const container=$('workspace');
+  if(page==='history') container.innerHTML=historyView();
+  else if(!focus) container.innerHTML=`<div class="empty paper"><h1>${live&&!received&&!baseline?(snapshotError?'Snapshot unavailable':'Loading topology…'):'No nodes recorded'}</h1><p>${snapshotError?'Retry above. No nodes are assumed down.':'Select a node when data is available.'}</p></div>`;
+  else if(page==='health') container.innerHTML=healthView(focus);
+  else if(list) container.innerHTML=inventory();
+  else {
+    container.innerHTML=`<div class="layout"><div class="left">${mapView(focus)}${connections(focus)}</div>${inspector(focus)}</div>`;
+    resize.observe($('canvas'));
+    draw();
+  }
+  $('announce').textContent=page==='history'?'Changes':page==='health'&&focus?'Health for '+focus.label:!focus?'No nodes recorded':list?`${matches.length} nodes shown`:`Selected ${focus.label}, ${focus.status}; ${users.get(focus.id).length} dependents and ${inputs.get(focus.id).length} dependencies.`;
+}
+function reset() {
+  $('search').value=$('kind').value=$('status').value='';
+  coverage=''; scope='all'; pages.list=0;
+}
+function choose(n,record=true) {
+  if(n!==focus) { cursorTime=null; pages.events=0; }
+  if(record&&focus!==n) { back.push(focus); forward=[]; }
+  focus=n; view='map'; pages.inputs=pages.users=pages.links=0;
+  reset(); show();
+  document.querySelector('.core').focus({preventScroll:true});
+  window.scrollTo({top:0,behavior:'instant'});
+}
+
+// Pin local tools to one snapshot until dismissed, even during live updates.
+const modal=$('dialog');
+let simulation=null;
+const plan=new Set();
+function planning() {
+  const available=ordered.filter(n=>!plan.has(n.id));
+  $('outage').innerHTML=available.map(n=>`<option value="${n.i}">${esc(nodeName(n))}</option>`).join('');
+  $('outage').disabled=$('addNode').disabled=!available.length;
+  $('planned').innerHTML=Array.from(plan,id=>{
+    const n=byId.get(id);
+    return `<button class="chip" data-remove="${n.i}" aria-label="Remove ${esc(nodeName(n))}">${esc(nodeName(n))}${icon('close')}</button>`;
+  }).join('');
+  simulate();
+}
+// Only compare stable configuration facts. State transitions and utilization have their own view.
+function config(n,edges) {
+  const facts=new Map([['Kind',n.kind]]);
+  const keys=['image','version','autostart','domain','mounts','config'];
+  for(const [key,value] of [...Object.entries(n),...Object.entries(n.metrics||{})]) {
+    const k=key.toLowerCase();
+    if(value==null||!keys.includes(k)) continue;
+    const display=typeof value==='object'?JSON.stringify(value):String(value);
+    facts.set(label(k),k==='mounts'?display.split(';').map(m=>m.trim()).sort().join('; '):display);
+  }
+  // The merged detail may contain both a sample prefix and documented config.
+  const docs=(n.detail||'').split(' · Documented baseline — ');
+  const detail=docs.length>1?docs.slice(1).join(' · '):/^(host|vm|service|container)$/.test(n.kind)&&n.status!=='documented'?'':n.detail;
+  if(detail) facts.set('Configuration notes',detail);
+  const links=edges.filter(e=>e.from===n.id).map(e=>`${e.soft?'Soft':'Hard'} · ${e.relation} → ${e.to}`).sort();
+  if(links.length) facts.set('Dependencies',links.join('\n'));
+  return facts;
+}
+function compare() {
+  const prior=$('compareTo').value==='baseline';
+  const target=prior?baseline.nodes.find(n=>n.id===focus.id):nodes[$('compareTo').value];
+  const a=config(target,prior?baseline.edges:data.edges), b=config(focus,data.edges);
+  const rows=Array.from(new Set([...a.keys(),...b.keys()]));
+  const changes=rows.filter(k=>a.get(k)!==b.get(k));
+  const visible=$('diffOnly').checked?changes:rows;
+  const showValue=(map,k)=>map.has(k)?esc(map.get(k)):'<span class="muted">Not recorded</span>';
+  $('comparison').innerHTML=`<h3>${changes.length} differing fields</h3><div class="comparison">
+    <div class="compare-head"><strong>${esc(target.label||target.id)}<small>${prior?'Baseline · '+esc(date(baseline.timestamp)):'Reference'}</small></strong>
+    <strong>${esc(focus.label)}<small>Selected · ${esc(date(data.timestamp))}</small></strong></div>
+    ${visible.map(k=>`<div class="${changes.includes(k)?'diff':''}"><b>${esc(k)}</b><div>${showValue(a,k)}</div><div>${showValue(b,k)}</div></div>`).join('')}</div>
+    ${visible.length?'':'<p>No differences in recorded configuration fields.</p>'}`;
+}
+function picker(id,title,n) {
+  return `<label>${title}<select id="${id}">${ordered.map(o=>`<option value="${o.i}"${o===n?' selected':''}>${esc(nodeName(o))}</option>`).join('')}</select></label>`;
+}
+function pathMarkup(path) {
+  const crumb=n=>`<button class="crumb" ${selectNode(n)} title="Focus ${esc(n.id)}">${esc(nodeName(n))}${icon('right')}</button>`;
+  return `<div class="path">${crumb(byId.get(path[0].from))}${path.map(e=>`<div class="step ${e.soft?'soft':''}">${strength(e)}${esc(e.relation)}<small>Source: ${esc(e.source||'Not recorded')}</small></div>${crumb(byId.get(e.to))}`).join('')}</div>`;
+}
+function trace() {
+  const source=nodes[$('from').value],target=nodes[$('to').value];
+  const route=graph.route(source.id,target.id,$('includeSoft').checked);
+  const html=!route?'<div class="hint">No dependency path found in this direction with these settings. Try reversing the endpoints.</div>':
+    !route.length?'<div class="hint">Both endpoints are the same node.</div>':
+    `<h3>Shortest path · ${route.length} ${route.length===1?'link':'links'}</h3>${pathMarkup(route)}`;
+  $('result').innerHTML=html;
+}
+function simulate() {
+  if(!plan.size) { $('result').innerHTML='<p>Add at least one maintenance target to estimate impact.</p>'; return; }
+  simulation=graph.impact(plan);
+  const {hard,soft}=simulation;
+  function group(set,heading) {
+    if(!set.size) return '';
+    const members=Array.from(set,id=>byId.get(id)).sort(cmp);
+    return `<h3>${heading}</h3>`+members.map(other=>`<details class="impact" data-path="${other.i}"><summary title="${esc(other.id)}">${esc(other.label)}<span class="tag ${set===soft?'soft':''}">${esc(other.kind)}</span></summary><div></div></details>`).join('');
+  }
+  $('result').innerHTML=`<div class="sums"><div class="sum"><b id="hardCount">${hard.size}</b>Hard impact</div><div class="sum optional"><b id="softCount">${soft.size}</b>Soft impact only</div></div>
+   <div class="hint">${hard.size+soft.size?'Hard impact follows required links only. Soft impact requires at least one soft link and has no all-hard path. Each dependent counts once. Targets are excluded. Expand a node to see one path.':'No downstream dependents recorded. This does not rule out unmodeled dependencies.'}</div>
+   ${group(hard,'Dependents with a hard path')}${group(soft,'Dependents with soft paths only')}`;
+}
+modal.addEventListener('toggle',event=>{
+  const row=event.target;
+  if(!row.matches('details[data-path]')||!row.open||!row.isConnected) return;
+  const body=row.querySelector('div');
+  if(!body.childElementCount) body.innerHTML=pathMarkup(simulation.path(nodes[row.dataset.path].id));
+},true);
+function tool(type) {
+  const [symbol,title]=({impact:['bolt','Simulate maintenance'],compare:['compare','Compare configuration'],trace:['route','Trace path'],help:['info','Map guide']})[type];
+  $('dialogTitle').innerHTML=`<h2 id="toolTitle" class="flex">${icon(symbol)}${title}</h2>${slot('close','close','Close dialog')}`;
+  let html;
+  if(type==='impact') {
+    plan.clear(); plan.add(focus.id);
+    html=`<p>What if these nodes were unavailable together? This estimate follows required and optional paths. It cannot prove downtime or evaluate redundant alternatives. Nothing is changed.</p>
+      <div id="planned" class="chips"></div><div class="add-row"><label>Add another node<select id="outage"></select></label><button class="btn primary" id="addNode" data-action="add-outage">Add</button></div>`;
+  } else if(type==='compare') {
+    const hasBase=baseline?.nodes.some(n=>n.id===focus.id)&&baseline!==data;
+    const options=ordered.filter(n=>n!==focus);
+    const other=options.find(n=>n.kind===focus.kind)||options[0];
+    html=`<p>Compare ${esc(nodeName(focus))} with ${hasBase?'its starting snapshot or ':''}another node. Only recorded config fields and outgoing links are compared, not activity or utilization.</p>
+      <label>Reference<select id="compareTo">${hasBase?'<option value="baseline">Starting snapshot · same node</option>':''}${options.map(n=>`<option value="${n.i}" ${!hasBase&&n===other?'selected':''}>${esc(nodeName(n))}</option>`).join('')}</select></label>
+      <label class="check"><input type="checkbox" id="diffOnly" checked>Differences only</label><div class="result" id="comparison" aria-live="polite"></div>`;
+    if(!hasBase&&!options.length) html='<p>No other node or starting snapshot available for comparison.</p>';
+  } else if(type==='trace') {
+    const edge=inputs.get(focus.id)[0]||users.get(focus.id)[0];
+    const src=edge?byId.get(edge.from):focus, dst=edge?byId.get(edge.to):ordered.find(n=>n!==focus)||focus;
+    html=`<p>Follow a dependent to the providers it uses. Select any node on the path to explore it.</p>
+    <div class="trace-pick">${picker('from','Dependent',src)}${slot('swap','swap','Reverse endpoints')}${picker('to','Provider',dst)}</div>
+    <label class="check"><input id="includeSoft" type="checkbox" checked>Include soft links</label>`;
+  } else {
+    html=`<h3>Reading the map</h3><p>Arrows point from a dependent to its provider. The selected node appears between the nodes that use it and the nodes it depends on. Select a neighbor to move the focus, or use the arrows above the map to retrace your steps.</p>
+    <h3>Evidence and status</h3><p>The inspector shows the state and evidence recorded at capture time. Observed includes known operating states, including failures. Unknown means state was not confirmed. Documentation alone does not establish health. The status filter includes coverage and runtime states. A failed check can be part of the observed count. Exited or waiting can be intentional.</p>
+    <h3>Predicting impact</h3><p>Solid links are hard requirements. Dashed links are soft dependencies, where service may degrade. The simulator follows links in reverse, including indirect dependents. A hard path takes precedence over a soft one. Maintenance targets are not counted. The simulator never sends commands.</p>
+    <h3>Keyboard</h3><p>Press / to search, Enter to open the first matching node, and Escape to clear the search or close this dialog. Tab moves between controls.</p>`;
+  }
+  $('dialogBody').innerHTML=html+'<div class="result" id="result" aria-live="polite"></div>';
+  if(type==='impact') planning();
+  if(type==='compare'&&$('compareTo')) compare();
+  if(type==='trace') trace();
+  if(live) $('dialogBody').insertAdjacentHTML('afterbegin',`<p class="pin">Pinned to ${esc(date(data.timestamp))}. Live updates apply after closing.</p>`);
+  modal.showModal(); modal.scrollTop=0;
+}
+$('search').addEventListener('input',()=>{pages.list=0;show()});
+$('search').addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&filtered()&&matches.length) choose(matches[0]);
+  if(event.key==='Escape') { event.preventDefault(); reset(); show(); }
+});
+document.addEventListener('input',event=>{
+  if(event.target.id==='cursor') {
+    const samples=samplesFor(focus), i=Number(event.target.value);
+    cursorTime=i===samples.length-1?null:samples[i].t;
+    $('charts').innerHTML=charts(samples,i);
+    $('cursor').setAttribute('aria-valuetext',readingLabel(samples[i]));
+  }
+  if(event.target.id==='historySearch') { historySearch=event.target.value; $('changes').innerHTML=changeGroups(); }
+});
+document.addEventListener('change',event=>{
+  switch(event.target.id) {
+    case 'kind': case 'status':
+      if(event.target.id==='status') coverage='';
+      pages.list=0; show(); break;
+    case 'compareTo': case 'diffOnly': compare(); break;
+    case 'healthNode': {
+      const next=nodes[event.target.value];
+      if(next!==focus) { back.push(focus); forward=[]; focus=next; }
+      cursorTime=null; pages.events=pages.users=pages.inputs=pages.links=0;
+      show(); $('healthNode').focus({preventScroll:true}); break;
+    }
+    case 'allEvents': allEvents=event.target.checked; pages.events=0; show(); $('allEvents').focus({preventScroll:true}); break;
+    case 'from': case 'to': case 'includeSoft': trace(); break;
+  }
+});
+document.addEventListener('keydown',event=>{
+  if(event.key==='/'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!modal.open&&!event.target.matches('input,select,textarea')) {
+    event.preventDefault(); ($('historySearch')||$('healthNode')||$('search')).focus();
+  }
+});
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if(!button||button.disabled) return;
+  if(button.hasAttribute('data-remove')) {
+    plan.delete(nodes[button.dataset.remove].id); planning(); $('outage').focus(); return;
+  }
+  if(button.hasAttribute('data-node')) {
+    if(modal.open) modal.close();
+    choose(nodes[button.dataset.node]); return;
+  }
+  const action=button.dataset.action;
+  switch(action) {
+    case 'refresh': refresh(); break;
+    case 'map': case 'list': case 'history': case 'health':
+      reset(); historySearch=''; view=action; show(); window.scrollTo(0,0); break;
+    case 'all': case 'physical': case 'logical':
+      scope=action; pages.list=0; show(); document.querySelector(`[data-action="${action}"]`).focus({preventScroll:true}); break;
+    case 'add-outage': plan.add(nodes[$('outage').value].id); planning(); $('outage').focus(); break;
+    case 'unknown': case 'observed': case 'documented': case 'failed': reset(); coverage=action; view='list'; show(); $('search').focus(); break;
+    case 'reset': reset(); show(); $('search').focus(); break;
+    case 'back': forward.push(focus); choose(back.pop(),false); break;
+    case 'forward': back.push(focus); choose(forward.pop(),false); break;
+    case 'inspect': $('inspector').focus({preventScroll:true}); $('inspector').scrollIntoView({block:'nearest'}); break;
+    case 'impact': case 'trace': case 'help': case 'compare': tool(action); break;
+    case 'swap': {
+      const a=$('from'),b=$('to');
+      [a.value,b.value]=[b.value,a.value]; trace(); break;
+    }
+    case 'close': modal.close(); break;
+    default: {
+      const [name,dir]=action.split('-');
+      pages[name]+=dir==='prev'?-1:1; show();
+      const next=document.querySelector(`[data-action="${action}"]`);
+      const active=next.disabled?next.parentElement.querySelector('button:not(:disabled)'):next;
+      active.focus({preventScroll:true});
+      if(name==='links'||name==='list'||name==='events') active.closest('section').scrollIntoView({block:'start'});
+      $('announce').textContent=`Page ${pages[name]+1}`;
+    }
+  }
+});
+// Both live modes share the same visibility and freshness checks.
+const MINUTE=60000;
+const endpoints={snapshot:'/api/twin/snapshot',history:'/api/twin/history'};
+const isStale=t=>validTime(t)&&Date.now()-Date.parse(t)>5*MINUTE;
+function age(t) {
+  if(!validTime(t)) return 'age unknown';
+  const minutes=(Date.now()-Date.parse(t))/MINUTE;
+  if(minutes < -1) return 'clock ahead';
+  if(minutes<1) return 'just now';
+  if(minutes<60) return Math.floor(minutes)+' min ago';
+  if(minutes<1440) return Math.floor(minutes/60)+' h ago';
+  return Math.floor(minutes/1440)+' d ago';
+}
+function syncStatus() {
+  const t=data.timestamp, stale=isStale(t), timeIssue=!validTime(t)||age(t)==='clock ahead';
+  const problems=[];
+  if(snapshotError) problems.push(`Snapshot: ${snapshotError}. ${t?'Showing last available capture.':'No snapshot available.'}`);
+  if(historyError) problems.push(`History: ${historyError}.${telemetry?' Showing last available history.':''}`);
+  if(!received&&embeddedError) problems.push(embeddedError);
+  if(selectionNotice) problems.push(selectionNotice);
+  if(stale) problems.push('Stale snapshot · not current health.');
+  if(live&&telemetry&&isStale(telemetry.timestamp)) problems.push(`History stale (${age(telemetry.timestamp)}).`);
+  const mode=!live?'Offline':snapshotError?'Update failed':!received?'Connecting':stale?'Stale':timeIssue?'Check time':problems.length?'Partial':'Live';
+  $('sync').classList.toggle('attention',!!problems.length);
+  $('mode').className='status '+(snapshotError?'bad':problems.length||timeIssue?'warn':live&&received?'good':'gray');
+  $('mode').innerHTML=`<i class="dot"></i>${mode}`;
+  $('notice').textContent=[t?`Captured ${age(t)}.`:'', ...problems,
+    live?(pending?'Waiting for dialog to close.':request?'Refreshing…':'Checks every 60s while visible.'):'Embedded snapshot only.'].join(' ').trim();
+  $('refresh').disabled=!!request;
+  $('refresh').innerHTML=icon('refresh')+(historyError||snapshotError?'Retry':'Refresh');
+}
+async function requestJSON(name,signal) {
+  let response;
+  try {
+    const read=typeof window.hubFetch==='function'?window.hubFetch:window.fetch;
+    response=await read(endpoints[name],{method:'GET',mode:'same-origin',credentials:'same-origin',cache:'no-store',redirect:'error',signal});
+  } catch {
+    return {error:signal.aborted?'request timed out':'cannot connect. Check the network and your session'};
+  }
+  if(!response.ok) return {error:[401,403].includes(response.status)?'sign in to Device Monitor and retry':`HTTP ${response.status}`};
+  try {
+    const value=await response.json();
+    if(name==='snapshot'?validSnapshot(value)&&validTime(value.timestamp):validHistory(value)) return {value};
+  } catch { /* Never inject response text, including sign-in or upstream error pages. */ }
+  return {error:signal.aborted?'request timed out':'invalid data'};
+}
+// Keep pointer/keyboard selection stable across reorders, including the Changes search caret.
+function updateWorkspace() {
+  const active=document.activeElement, id=active.id, action=active.dataset.action;
+  const node=active.dataset.node!=null?active.title:null;
+  const open=new Set([...document.querySelectorAll('#changes details[open] time')].map(t=>t.title));
+  show();
+  for(const time of document.querySelectorAll('#changes time')) if(open.has(time.title)) time.closest('details').open=true;
+  if(!active.isConnected) {
+    const replacement=id?$(id):action?document.querySelector(`[data-action="${action}"]`):
+      node?[...document.querySelectorAll('[data-node]')].find(el=>el.title===node):null;
+    replacement?.focus({preventScroll:true});
+    if(id==='historySearch'&&replacement) replacement.setSelectionRange(active.selectionStart,active.selectionEnd);
+  }
+}
+function applyPending() {
+  if(!pending||modal.open) return;
+  if(pending.snapshot) {
+    if(!baseline) baseline=pending.snapshot;
+    received=true; load(pending.snapshot);
+  }
+  if(pending.history) telemetry=pending.history;
+  pending=null;
+  syncStatus(); updateWorkspace();
+}
+modal.addEventListener('close',applyPending);
+async function refresh() {
+  if(!live||document.hidden||request) return;
+  const current=new AbortController(); request=current; syncStatus();
+  const timeout=setTimeout(()=>current.abort(),12000);
+  const [snapshot,history]=await Promise.all(['snapshot','history'].map(name=>requestJSON(name,current.signal)));
+  clearTimeout(timeout);
+  if(current!==request) return; // Hidden tab or canceled request.
+  request=null;
+  for(const [key,response,saved] of [['snapshot',snapshot,data],['history',history,telemetry]]) {
+    if(!response.value) continue;
+    const last=pending?.[key]||saved;
+    if(last&&Date.parse(response.value.timestamp)<Date.parse(last.timestamp)) {
+      response.error='older capture ignored'; continue;
+    }
+    pending??={}; pending[key]=response.value;
+  }
+  snapshotError=snapshot.error||''; historyError=history.error||'';
+  if(pending&&!modal.open) applyPending();
+  else { syncStatus(); if(!modal.open) updateWorkspace(); }
+}
+function start() {
+  let embedded;
+  try { embedded=JSON.parse($('data').textContent); } catch { /* May be a live-only template. */ }
+  if(validSnapshot(embedded)) baseline=embedded;
+  else if(!live) embeddedError='Missing or invalid embedded snapshot.';
+  load(baseline||{timestamp:'',nodes:[],edges:[]});
+  syncStatus(); show();
+  if(!live) return;
+  let timer;
+  function visibility() {
+    clearInterval(timer);
+    if(document.hidden) {
+      request?.abort(); request=null;
+    } else {
+      refresh(); timer=setInterval(refresh,MINUTE);
+    }
+  }
+  document.addEventListener('visibilitychange',visibility);
+  visibility();
+}
+start();
+</script>
+</body>
+</html>

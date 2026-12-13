@@ -123,8 +123,11 @@ for (const [id, d] of Object.entries(readJson(DEVICES_FILE, {}))) if (sec.isVali
 // id -> { latest } (memory only); metric history lives in the HistoryStore
 const live = Object.create(null);
 const twin = createTwin(twinEnv);
-function canViewTwin(who) {
-  if (!twin || !who || who.mobile) return false;
+function canViewTwin(who, route = '/api/twin/snapshot') {
+  if (!twin || !who) return false;
+  // Native phones consume JSON only. Never extend this grant to their browser shares.
+  if (who.mobile) return twinEnv.TWIN_MOBILE === '1' && route === '/api/twin/snapshot' &&
+    who.role === 'client' && access.isMobile(who.id);
   if (who.role === 'root' || who.role === 'operator') return true;
   // A browser's id is the issuing client, not the invitation's target. Only
   // hub/operator shares have no issuer id. Phones also issue browser links.
@@ -619,11 +622,11 @@ const handler = async (req, res) => {
     if (!isDashboard(who)) return send(res, 401, { error: 'Open a fresh dashboard invitation.' });
     // Match the raw target, never a normalized traversal, prefix or arbitrary filename.
     if (req.method === 'GET' && twin?.matches(req.url)) {
-      if (!canViewTwin(who)) return send(res, 403, {error:'Twin access denied'});
+      if (!canViewTwin(who, req.url)) return send(res, 403, {error:'Twin access denied'});
       let result;
       try { result = await twin.read(req.url, twinReport, OFFLINE_MS); }
       catch { return send(res, 503, {error:'Twin data unavailable'}); }
-      if (!canViewTwin(principal(req))) return send(res, 401, {error:'Credential revoked'});
+      if (!canViewTwin(principal(req), req.url)) return send(res, 401, {error:'Credential revoked'});
       if (result.csp) {
         res.setHeader('Content-Security-Policy', result.csp);
         res.setHeader('X-Frame-Options', 'DENY');

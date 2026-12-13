@@ -134,7 +134,9 @@ async function startServices() {
   await stopServices();
   if (settings.mode === 'host') {
     const fixture = !!TEST.DM_USER_DATA && TEST.DM_FIXTURE_HUB === '1';
-    hub = await startHub({ port:fixture ? 0 : PORT, fixture, dataDir:path.join(app.getPath('userData'),'hub'), rootDir:__dirname });
+    const fixtureTwin = path.join(app.getPath('userData'), 'twin');
+    hub = await startHub({ port:fixture ? 0 : PORT, fixture, dataDir:path.join(app.getPath('userData'),'hub'), rootDir:__dirname,
+      ...(fixture && fs.existsSync(fixtureTwin) ? {twinEnv:{TWIN_DIR:fs.realpathSync(fixtureTwin)}} : {}) });
     if (!fixture) agent = startAgent({ hub:'http://127.0.0.1:' + hub.port, token:hub.agentToken, scriptDir:AGENT_DIR, appVersion:app.getVersion() });
   } else if (settings.mode === 'client' && settings.enrollment) {
     const {hubUrl, enrollment} = settings;
