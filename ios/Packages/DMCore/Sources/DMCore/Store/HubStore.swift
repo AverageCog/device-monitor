@@ -555,6 +555,18 @@ public final class HubStore {
         }
     }
 
+    /// Keep topology only in the requesting view, not in the shared device store.
+    public func loadTwin() async throws(HubError) -> TwinSnapshot {
+        do {
+            try Task.checkCancellation()
+            let snapshot = try await api.twinSnapshot()
+            try Task.checkCancellation()
+            return snapshot
+        } catch {
+            throw failed(error)
+        }
+    }
+
     // MARK: - History and energy
 
     /// The history page's data (`loadHistory`): an explicit window in at most about `points` points.

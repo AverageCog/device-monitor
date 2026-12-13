@@ -84,6 +84,8 @@ public enum UpdatePlatform: String, Sendable, Hashable, Codable, CaseIterable {
 public protocol HubAPI: Sendable {
     /// `GET /api/info`.
     func info() async throws -> HubInfo
+    /// Read-only topology; paired clients do not load the HTML or history export.
+    func twinSnapshot() async throws -> TwinSnapshot
     /// `GET /api/devices`: every device with its latest report and ten minutes of samples.
     func devices() async throws -> [Device]
     /// `PATCH /api/devices/<id>`. The hub keeps 60 characters without control characters and
@@ -131,6 +133,13 @@ public protocol HubAPI: Sendable {
     /// either way the caller reconnects by calling `events()` again. A frame that does not decode
     /// is skipped. Dropping the stream or cancelling the consuming task closes the connection.
     func events() -> AsyncThrowingStream<HubEvent, any Error>
+}
+
+extension HubAPI {
+    // Demo and other hubs without the optional export.
+    public func twinSnapshot() async throws -> TwinSnapshot {
+        throw HubError.http(status: 404, message: "Digital Twin unavailable")
+    }
 }
 
 extension HubError {

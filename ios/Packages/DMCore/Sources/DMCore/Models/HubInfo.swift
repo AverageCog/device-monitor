@@ -16,6 +16,8 @@ public struct HubInfo: Codable, Sendable, Hashable {
     public var canEnroll: Bool
     /// May create browser links. True for paired apps, false for a browser session.
     public var canShare: Bool
+    /// Only an explicit grant from a Twin-enabled hub makes the viewer available.
+    public var canViewTwin: Bool?
     /// The hub's public HTTPS origin, when it has one.
     public var origin: String?
     /// The loopback origin, shown only to callers on the hub PC itself.
@@ -43,6 +45,7 @@ public struct HubInfo: Codable, Sendable, Hashable {
         port = c.integer(.port)
         canEnroll = c.flag(.canEnroll) ?? false
         canShare = c.flag(.canShare) ?? false
+        canViewTwin = c.flag(.canViewTwin)
         origin = c.text(.origin)
         localOrigin = c.text(.localOrigin)
     }
