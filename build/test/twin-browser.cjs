@@ -31,7 +31,7 @@ const idle = frame => frame.waitForFunction(() => !document.querySelector('#refr
 
 async function fits(frame, width) {
   const overflow = await frame.evaluate(() => [document.documentElement, ...document.querySelectorAll(
-    '#twinDlg[open],.twin-bar,.nav,.tools,#sync,.map,.paper,dialog[open],.plots,#reading,.comparison')]
+    '#twinView:not([hidden]),.twin-bar,.nav,.tools,#sync,.map,.paper,dialog[open],.plots,#reading,.comparison')]
     .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => [e.id || e.className, e.scrollWidth, e.clientWidth]));
   assert.deepEqual(overflow, [], `Overflow at ${width}px: ${JSON.stringify(overflow)}`);
 }
@@ -126,6 +126,9 @@ async function run(browser, hub, dir) {
   assert.doesNotMatch(await text(frame, '#sync'), /invalid|cannot connect|timed out|HTTP \d/i);
   assert.match(policies[0], /script-src 'sha256-.*frame-ancestors 'none'/);
   assert.doesNotMatch(policies[0], /unsafe-|nonce-/);
+  assert.ok(await page.evaluate(() => location.hash === '#/twin' && document.querySelector('#twinBtn.on[aria-pressed=true]') !== null && !document.querySelector('dialog[open]') && !document.querySelector('#grid').getClientRects().length));
+  assert.equal(await frame.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
+  assert.equal(await frame.evaluate(() => getComputedStyle(document.querySelector('.logo')).display), 'none');
   assert.ok(await page.$eval('#twinFrame', e => e.sandbox.value === 'allow-scripts' && !e.srcdoc.includes(sessionStorage.getItem('dm.session'))));
   assert.ok(await frame.evaluate(async () => {
     try { void parent.document; return false; } catch {}
@@ -229,16 +232,23 @@ async function run(browser, hub, dir) {
   assert.ok(await frame.$('.plot.cpu svg'));
   await stall();
   await page.click('#twinClose');
-  await page.waitForFunction(() => canceled === 6 && !document.getElementById('twinFrame').hasAttribute('srcdoc'));
+  await page.waitForFunction(() => location.hash === '#/' && !document.querySelector('#twinBtn.on') && document.querySelector('#twinView').hidden);
+  await page.waitForFunction(() => canceled === 6 && !document.getElementById('twinFrame'));
   assert.deepEqual(counts(reads), [1,7,7]);
   hold = false;
   await page.click('#twinBtn');
   const next = await page.waitForFrame(f => f.url() === 'about:srcdoc');
   await next.waitForSelector('.core'); await idle(next);
   assert.deepEqual(counts(reads), [2,8,8]);
-  console.log('PASS no overlapping requests, real tab hide/resume, timeout and dialog close/reopen');
+  await page.click('#advBtn');
+  await page.waitForFunction(() => !document.querySelector('#advView').hidden && document.querySelector('#twinView').hidden && !document.querySelector('#twinFrame'));
+  await page.evaluate(() => window.history.back());
+  await page.waitForFunction(() => location.hash === '#/twin' && document.querySelector('#advView').hidden && document.querySelector('#twinBtn.on'));
+  const restored = await page.waitForFrame(f => f.url() === 'about:srcdoc');
+  await restored.waitForSelector('.core'); await idle(restored);
+  console.log('PASS tab hide/resume, timeout, dashboard return, Advanced and browser back');
   assert.ok(await page.evaluate(() => hubFetch('/api/logout', {method:'POST'}).then(r => r.ok)));
-  await next.evaluate(() => window.tick());
+  await restored.evaluate(() => window.tick());
   await page.waitForSelector('#invite');
   assert.ok(denied.includes(401));
   assert.ok(await page.evaluate(() => !sessionStorage.getItem('dm.session')));

@@ -19,20 +19,37 @@ function hubFetch(resource, options = {}) {
 // A normal link can't carry the tab's Authorization header. Keep the bearer in
 // the dashboard and give the standalone export an opaque, script-only sandbox.
 function twinCompanion(nonce) {
-  const button = document.getElementById('twinBtn'), dialog = document.getElementById('twinDlg');
+  const button = document.getElementById('twinBtn'), view = document.getElementById('twinView');
   const frame = document.getElementById('twinFrame'), status = document.getElementById('twinStatus');
+  frame.remove();
   const reads = new Set();
-  let generation = 0;
-  function hide() {
+  let generation = 0, check = 0;
+  function activate(on) {
+    view.hidden = !on;
+    document.body.classList.toggle('twin-mode', on);
+    button.classList.toggle('on', on);
+    button.setAttribute('aria-pressed', String(on));
+  }
+  function close() {
+    if (view.hidden) return;
+    activate(false);
     generation++;
+    for (const read of reads) read.abort();
+    // Detach before clearing srcdoc: a live about:blank navigation steals Back.
+    frame.remove();
+    frame.removeAttribute('srcdoc'); status.textContent = '';
+  }
+  function hide() {
+    check++;
     button.hidden = true;
-    if (dialog.open) dialog.close();
+    close();
+    if (location.hash === '#/twin') location.hash = '#/';
   }
   async function refresh() {
-    const request = ++generation;
+    const request = ++check;
     const info = await hubFetch('/api/info').then(r => r.json()).catch(() => null);
-    if (request !== generation) return;
-    if (info?.canViewTwin === true) button.hidden = false;
+    if (request !== check) return;
+    if (info?.canViewTwin === true) { button.hidden = false; return route(); }
     else hide();
   }
 
@@ -81,7 +98,7 @@ function twinCompanion(nonce) {
     window.hubFetch.twinBridge = true;
   }
   addEventListener('message', async e => {
-    if (!dialog.open || button.hidden || e.source !== frame.contentWindow || e.origin !== 'null' || e.ports.length !== 1 ||
+    if (view.hidden || button.hidden || e.source !== frame.contentWindow || e.origin !== 'null' || e.ports.length !== 1 ||
         (e.data !== '/api/twin/snapshot' && e.data !== '/api/twin/history')) return;
     const port = e.ports[0], request = generation;
     const read = new AbortController();
@@ -92,39 +109,39 @@ function twinCompanion(nonce) {
       const r = await hubFetch(e.data, {signal:read.signal});
       if (r.status === 401 || r.status === 403) return hide();
       const body = await r.text();
-      if (read.signal.aborted || request !== generation || !dialog.open) return;
+      if (read.signal.aborted || request !== generation || view.hidden) return;
       if (e.data === '/api/twin/snapshot') status.textContent = r.ok ? summary(JSON.parse(body)?.deviceMonitor) : 'Snapshot unavailable.';
       port.postMessage({status:r.status, body});
     } catch { port.postMessage({status:503, body:'{}'}); }
     finally { reads.delete(read); port.close(); }
   });
-  button.onclick = async () => {
-    if (button.hidden || dialog.open) return;
-    dialog.showModal();
+  button.onclick = () => { if (!button.hidden) location.hash = view.hidden ? '#/twin' : '#/'; };
+  async function route() {
+    if (location.hash !== '#/twin') return close();
+    if (button.hidden || !view.hidden) return;
+    activate(true);
+    const read = new AbortController();
+    reads.add(read);
     const request = ++generation;
     status.textContent = 'Loading twin…';
     try {
-      const r = await hubFetch('/twin/');
-      if (!dialog.open || request !== generation) return;
+      const r = await hubFetch('/twin/', {signal:read.signal});
+      if (view.hidden || request !== generation) return;
       if (r.status === 401 || r.status === 403) return hide();
       if (!r.ok) throw Error();
       const html = await r.text();
-      if (!dialog.open || request !== generation) return;
+      if (view.hidden || request !== generation) return;
       // srcdoc inherits the dashboard nonce policy, not the fetched response's
       // hash policy. Restrict it further: no network, forms or external assets.
       const policy = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src data:; base-uri 'none'; form-action 'none'`;
       frame.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}">` +
         `<script nonce="${nonce}">(${reader})();</script>` + html.replace(/<(script|style)(?=[\s>])/gi, `<$1 nonce="${nonce}"`);
+      view.append(frame);
       status.textContent = '';
-    } catch { if (dialog.open && request === generation) status.textContent = 'Twin unavailable.'; }
-  };
-  document.getElementById('twinClose').onclick = () => dialog.close();
-  dialog.onclose = () => {
-    generation++;
-    for (const read of reads) read.abort();
-    frame.removeAttribute('srcdoc'); status.textContent = '';
-  };
-  return {refresh, hide};
+    } catch { if (!view.hidden && request === generation) status.textContent = 'Twin unavailable. Toggle the view to retry.'; }
+    finally { reads.delete(read); }
+  }
+  return {refresh, hide, route};
 }
 
 class HubEvents {

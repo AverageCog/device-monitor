@@ -220,12 +220,14 @@ test('web control fetches the page with the tab bearer; isolated twin can only r
   assert.match(page, /id="twinBtn"[^>]*hidden/);
   assert.match(page, /<iframe id="twinFrame" sandbox="allow-scripts"/);
   assert.match(page, /twin\.refresh\(\)/);
-  const frame = {contentWindow:{}, removeAttribute(name) { delete this[name]; }};
-  const dialog = {showModal(){this.open=true;}, close(){this.open=false;this.onclose();}};
-  const elements = {twinBtn:{hidden:true}, twinDlg:dialog, twinFrame:frame, twinClose:{}, twinStatus:{}};
+  const frame = {contentWindow:{}, remove(){}, removeAttribute(name) { delete this[name]; }};
+  assert.match(page, /<section id="twinView" hidden/);
+  assert.doesNotMatch(page, /<dialog id="twinDlg"/);
+  const view = {hidden:true, append(){}};
+  const elements = {twinBtn:{hidden:true, classList:{toggle(){}}, setAttribute(){}}, twinView:view, twinFrame:frame, twinClose:{}, twinStatus:{}};
   const calls = [];
   const ctx = vm.createContext({URL, Headers, AbortController, location:new URL(base), sessionStorage:{getItem:()=>token},
-    document:{getElementById:id=>elements[id]}, addEventListener:(name,fn)=>{if(name==='message') message=fn;},
+    document:{body:{classList:{toggle(){}}},getElementById:id=>elements[id]}, addEventListener:(name,fn)=>{if(name==='message') message=fn;},
     fetch:(u,o)=>{
       calls.push(u.pathname); assert.equal(u.origin,base); assert.equal(o.headers.get('Authorization'),'Bearer '+token);
       assert.equal(o.credentials,'omit'); assert.equal(o.redirect,'error'); assert.equal(o.cache,'no-store');
@@ -239,8 +241,8 @@ test('web control fetches the page with the tab bearer; isolated twin can only r
   for (const target of ['https://other.test/twin/', '/twin/?key=oops', '/twin/extra']) {
     assert.throws(()=>vm.runInContext(`hubFetch('${target}')`,ctx), /Invalid dashboard/);
   }
-  await elements.twinBtn.onclick();
-  assert.equal(dialog.open,true); assert.ok(frame.srcdoc.includes('nonce="testNonce"'));
+  elements.twinBtn.onclick(); assert.equal(ctx.location.hash,'#/twin'); await twin.route();
+  assert.equal(!view.hidden,true); assert.ok(frame.srcdoc.includes('nonce="testNonce"'));
   assert.ok(!frame.srcdoc.includes(token)); assert.match(frame.srcdoc, /default-src 'none'/);
   const postMessage = (data, target, ports) => message({origin:'null', source:frame.contentWindow, data, ports});
   const child = vm.createContext({MessageChannel, Response, parent:{postMessage}});
@@ -258,14 +260,14 @@ test('web control fetches the page with the tab bearer; isolated twin can only r
   for (const event of [{source:{}}, {origin:base}, {data:'/api/devices'}]) {
     await message({source:frame.contentWindow, origin:'null', data:'/api/twin/snapshot', ports:[{}], ...event});
   }
-  twin.hide(); assert.equal(dialog.open,false); assert.equal(elements.twinBtn.hidden,true); assert.equal(frame.srcdoc,undefined);
+  twin.hide(); assert.equal(!view.hidden,false); assert.equal(elements.twinBtn.hidden,true); assert.equal(frame.srcdoc,undefined);
   await postMessage('/api/twin/snapshot', '*', [{}]);
   assert.deepEqual(calls,['/api/info','/api/info',...routes]);
   // The permission can change between checking /api/info and opening the page.
   await twin.refresh(); assert.equal(elements.twinBtn.hidden,false);
   token = phoneTab;
-  await elements.twinBtn.onclick();
-  assert.equal(dialog.open,false); assert.equal(elements.twinBtn.hidden,true); assert.equal(frame.srcdoc,undefined);
+  elements.twinBtn.onclick(); assert.equal(ctx.location.hash,'#/twin'); await twin.route();
+  assert.equal(!view.hidden,false); assert.equal(elements.twinBtn.hidden,true); assert.equal(frame.srcdoc,undefined);
   write('twin.html', '<script src="https://external.invalid/example.js"></script>');
   assert.equal((await call('/twin/', desktopTab)).status, 503);
 });
