@@ -27,6 +27,64 @@ import Testing
         #expect(impact.optional.map(\.id) == ["d"])
     }
 
+    @Test func sparseExportKeepsScalarMetricsAndRequiredDependencies() throws {
+        let payload = #"""
+        {"nodes":[
+          {"id":"db"},
+          {"id":"api","label":"","kind":null,"status":"observed","state":"offline","source":"probe",
+           "metrics":{"CPU":12.5,"Clients":0,"Enabled":false,"Disk":null,"Version":"release-23"}}],
+         "edges":[{"from":"api","to":"db","relation":"uses"}]}
+        """#
+        let graph = try HubJSON.decode(TwinSnapshot.self, from: Data(payload.utf8))
+        #expect(graph.timestamp == nil)
+        #expect(graph.byID["db"]?.displayState == "unknown")
+        let api = try #require(graph.byID["api"])
+        #expect(api.label == "api")
+        #expect(api.kind == "unspecified")
+        #expect(api.status == "observed")
+        #expect(api.displayState == "offline")
+        #expect(api.metrics == ["CPU":"12.5", "Clients":"0", "Enabled":"false", "Disk":"", "Version":"release-23"])
+        #expect(graph.impact(of: "db").required.map(\.id) == ["api"])
+        for query in ["Offline", "observed", "probe", "clients", "12.5", "false", "release-23"] {
+            #expect(graph.search(query).map(\.id) == ["api"])
+        }
+    }
+
+    @Test func observedStateFollowsViewerPrecedence() throws {
+        let payload = #"""
+        {"timestamp":null,"nodes":[
+          {"id":"a","status":"Observed","state":"running","metrics":{"State":"DOWN","Health":"healthy"}},
+          {"id":"b","status":"observed","state":"offline","metrics":{"State":"running","Health":"degraded"}},
+          {"id":"c","status":"observed","state":"stopped","metrics":{"State":null,"Health":""}},
+          {"id":"d","status":"documented","state":"offline"}],
+         "edges":[{"from":"a","to":"b","relation":"uses","soft":null}]}
+        """#
+        let graph = try HubJSON.decode(TwinSnapshot.self, from: Data(payload.utf8))
+        #expect(graph.nodes.map(\.displayState) == ["DOWN", "degraded", "stopped", "documented"])
+        #expect(graph.search("offline").isEmpty)
+        #expect(graph.dependencies(of: "a").first?.soft == false)
+    }
+
+    @Test func rejectsMalformedExportFields() {
+        for (field, invalid) in [
+            (#""a""#, #"" ""#),
+            (#""label":"Root""#, #""label":false"#),
+            (#""kind":"host""#, #""kind":3"#),
+            (#""kind":"host""#, #""state":true"#),
+            (#"{"CPU":"1%"}"#, "[]"),
+            (#""CPU":"1%""#, #""CPU":{}"#),
+            (#""CPU":"1%""#, #""CPU":[]"#),
+            (#""CPU":"1%""#, #""State":0"#),
+            (#""CPU":"1%""#, #""Health":true"#),
+            (#""soft":false"#, #""soft":"false""#),
+            (#""soft":false"#, #""source":42"#),
+            (#""2025-01-01T12:00:00Z""#, "123")
+        ] {
+            let broken = Self.sample.replacingOccurrences(of: field, with: invalid)
+            #expect(throws: DecodingError.self) { try HubJSON.decode(TwinSnapshot.self, from: Data(broken.utf8)) }
+        }
+    }
+
     @Test func capabilityRequiresExplicitEnablement() throws {
         for payload in ["{}", #"{"canViewTwin":"true"}"#] {
             #expect(try HubJSON.decode(HubInfo.self, from: Data(payload.utf8)).canViewTwin != true)

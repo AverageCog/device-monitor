@@ -78,10 +78,12 @@ private struct TwinScreen: View {
                 Label("\(graph.nodes.count) nodes", systemImage: "point.3.connected.trianglepath.dotted")
                     .font(.headline)
                 Group {
-                    if let date = try? Date(graph.timestamp, strategy: .iso8601) {
+                    if let stamp = graph.timestamp,
+                       let date = (try? Date(stamp, strategy: .iso8601)) ??
+                           (try? Date(stamp, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) {
                         Text("Snapshot: \(date.formatted())")
                     } else {
-                        Text("Snapshot: \(graph.timestamp)")
+                        Text("Snapshot: Not recorded")
                     }
                 }
                 .font(.caption).foregroundStyle(Theme.textSecondary)
@@ -97,7 +99,7 @@ private struct TwinScreen: View {
                 TwinLinks(title: "Topology · \(matches.count)", nodes: matches)
             }
         }
-        .searchable(text: $query, prompt: "Name, type, status or detail")
+        .searchable(text: $query, prompt: "Nodes, states, sources or metrics")
         .navigationDestination(for: String.self) { id in
             if let node = graph.byID[id] { TwinDetail(graph: graph, node: node) }
         }
@@ -114,7 +116,7 @@ private struct TwinLinks: View {
                 NavigationLink(value: node.id) {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                         Text(node.label).font(.headline).foregroundStyle(Theme.textPrimary)
-                        Text("\(node.kind) · \(node.status ?? "unknown")")
+                        Text("\(node.kind) · \(node.displayState)")
                             .font(.subheadline).foregroundStyle(Theme.textSecondary)
                     }
                 }
@@ -133,12 +135,13 @@ private struct TwinDetail: View {
         let impact = graph.impact(of: node.id)
         List {
             Section(node.kind) {
-                LabeledContent("Status", value: node.status ?? "unknown")
+                LabeledContent("Status", value: node.displayState)
+                if node.status != node.displayState { LabeledContent("Coverage", value: node.status) }
                 if let detail = node.detail, !detail.isEmpty { Text(detail) }
                 if let source = node.source { LabeledContent("Source", value: source) }
                 if let metrics = node.metrics {
                     ForEach(metrics.keys.sorted(), id: \.self) { key in
-                        LabeledContent(key, value: metrics[key] ?? "")
+                        LabeledContent(key, value: metrics[key].flatMap { $0.isEmpty ? nil : $0 } ?? "—")
                     }
                 }
             }
