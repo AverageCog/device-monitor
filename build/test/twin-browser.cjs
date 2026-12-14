@@ -57,11 +57,20 @@ function clock() {
   window.tick = () => { for (const fn of timers.values()) fn(); return timers.size; };
 }
 
+async function skipToContent(page, frame) {
+  await frame.focus('.skip');
+  await page.keyboard.press('Enter');
+  assert.equal(await frame.evaluate(() => document.activeElement.id), 'main');
+  await page.keyboard.press('Tab');
+  assert.ok(await frame.evaluate(() => document.activeElement.closest('main') !== null));
+}
+
 async function offline(page, filename) {
   await page.goto(pathToFileURL(filename).href);
   assert.equal(await text(page, '#mode'), 'Offline');
   assert.equal(Number(await text(page, '#stats b')), snapshot.nodes.length);
   assert.ok(await page.$('.core'));
+  await skipToContent(page, page);
   await page.click('#tab-health');
   assert.match(await text(page, '#workspace'), /not embedded/);
   assert.ok(await page.$eval('#refresh', el => el.hidden));
@@ -122,6 +131,8 @@ async function run(browser, hub, dir) {
   assert.deepEqual(errors, []);
   assert.notEqual(await text(frame, '#mode'), 'Offline', 'sandbox ignored the live hub transport');
   await idle(frame);
+  await skipToContent(page, frame);
+  assert.equal(frame.url(), 'about:srcdoc');
   assert.deepEqual(counts(reads), [1,1,1]);
   assert.doesNotMatch(await text(frame, '#sync'), /invalid|cannot connect|timed out|HTTP \d/i);
   assert.match(policies[0], /script-src 'sha256-.*frame-ancestors 'none'/);
@@ -168,9 +179,14 @@ async function run(browser, hub, dir) {
   const iso = i => new Date(now - 60000 * i).toISOString();
   const later = structuredClone(snapshot);
   later.timestamp = iso(0);
-  later.nodes[host].metrics = {CPU:'11%', Image:'fixture:2'};
+  Object.assign(later.nodes[host], {status:'observed', state:'offline', metrics:{CPU:'11%', Image:'fixture:2'}});
   later.history = [{timestamp:iso(0), changes:['Image: fixture:1 → fixture:2', 'Unrelated field']}];
-  const series = {[id]:[10,null,0].map((cpu,i) => ({t:iso(2-i),state:i?'running':'failed',cpu,ram:43,disk:null}))};
+  const readings = Array.from({length:1440}, (_, i) => ({
+    t:iso(1439-i), state:i<1438?'failed':'running', cpu:10, ram:43, disk:null
+  }));
+  readings.at(-2).cpu = null;
+  readings.at(-1).cpu = 0;
+  const series = {[id]:readings};
   const chart = {timestamp:iso(0),series,events:[{id,t:iso(1),from:'failed',to:'running'}]};
   const put = (name, data) => fs.writeFileSync(path.join(dir, name + '.json'), JSON.stringify(data));
   put('snapshot', later); put('history', chart);
@@ -180,14 +196,37 @@ async function run(browser, hub, dir) {
   assert.deepEqual(counts(reads), [1,2,2]);
   assert.equal(await frame.$eval('#search', el => el.value), id);
   assert.ok(await frame.$('[data-action="physical"][aria-pressed="true"]'));
-  await frame.click(hostRow); await action('compare');
+  await frame.click(hostRow);
+  assert.match(await text(frame, '#inspector .status'), /offline/i);
+  for (const query of ['offline', 'observed']) {
+    await frame.type('#search', query);
+    assert.ok(await frame.$(hostRow), `Missing host when searching for ${query}`);
+    await frame.click(hostRow);
+  }
+  await action('compare');
   assert.match(await text(frame, '#comparison'), /fixture:2/);
   assert.doesNotMatch(await text(frame, '#comparison'), /11%/);
   await action('close'); await frame.click('#tab-health');
   assert.equal(await text(frame, '.plot.cpu strong'), '0%');
   assert.equal(await frame.$('.plot.disk svg'), null);
   assert.equal(await frame.$eval('.plot.cpu .trend', e => e.getAttribute('d').split('M').length), 3);
-  await frame.focus('#cursor'); await page.keyboard.press('ArrowLeft');
+  for (const width of [1440, 320]) {
+    await page.setViewport({width,height:860});
+    await fits(frame, width);
+    assert.ok(await frame.$eval('.states', strip => {
+      const dots = [...strip.children], bounds = strip.getBoundingClientRect();
+      return dots.length === 1440 && dots.every(dot => dot.getBoundingClientRect().width > 0) &&
+        Math.abs(dots.at(-1).getBoundingClientRect().right - bounds.right) < 1;
+    }), `Day of health samples must fill the strip at ${width}px`);
+    await frame.focus('#cursor');
+    for (const [key, end, state] of [['Home','first',/failed/i], ['End','last',/running/i]]) {
+      await page.keyboard.press(key);
+      const title = await frame.$eval(`.states :${end}-child`, el => el.title);
+      assert.equal(await frame.$eval('#cursor', el => el.getAttribute('aria-valuetext')), title);
+      assert.match(await text(frame, '#reading .status'), state);
+    }
+  }
+  await page.keyboard.press('ArrowLeft');
   assert.equal(await text(frame, '.plot.cpu strong'), '—');
   assert.match(await text(frame, '#timeline'), /failed/i);
   await frame.click('#tab-history'); await frame.type('#historySearch','image');

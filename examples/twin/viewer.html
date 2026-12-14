@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sF6VHdL5GAAbqhIsoaZP+y9gIk1poQC3urGHwhXF/bw=' 'sha256-Swjgl1U0CCyAcFQtA1LNsHnrqDFHrR96xTnM+xmru9c='; style-src 'sha256-9exA3lgbrYeBJ2Wu6yktzr+o5zmZi99Vmr5MrNRAf+8='; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sF6VHdL5GAAbqhIsoaZP+y9gIk1poQC3urGHwhXF/bw=' 'sha256-dz6IRcTxUgeA7DcET1RNa/jwV25Pquzzg5uk5AWUf5k='; style-src 'sha256-hRCooilGhXUHamta9vOSlqjPpryjngfoENwX91rF4BE='; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Lab twin · Device Monitor</title>
 <link rel="icon" href="data:,">
 <style>
@@ -461,7 +461,7 @@ main{padding-top:17px}
 .mini path,.plot path{vector-effect:non-scaling-stroke;fill:none;stroke:var(--series);stroke-linejoin:round;stroke-linecap:round;stroke-width:2}
 path.grid{stroke:var(--border);stroke-width:1}
 .plot path.point{stroke-width:6}
-.states{display:flex;gap:1px;margin-top:8px;border-radius:3px;overflow:hidden}
+.states{display:flex;margin-top:8px;border-radius:3px;overflow:hidden}
 .states .dot{flex:1;height:8px;border-radius:0}
 path.cursor{stroke:var(--sub);stroke-width:1.2;stroke-dasharray:3 3}
 .health{display:grid;gap:19px;max-width:1120px;margin:auto;overflow-wrap:anywhere}
@@ -775,7 +775,7 @@ function load(d) {
   data=d; graph=model(d); ({nodes,byId,inputs,users}=graph);
   ordered=nodes.slice().sort(cmp);
   degrees=nodes.map(n=>inputs.get(n.id).length+users.get(n.id).filter(e=>e.from!==n.id).length);
-  searchable=new Map(nodes.map(n=>[n.id,[n.id,n.label,n.kind,n.status,n.source,n.detail,...Object.entries(n.metrics||{}).flat()].join(' ').toLowerCase()]));
+  searchable=new Map(nodes.map(n=>[n.id,[n.id,n.label,n.kind,n.status,n.source,n.detail,...Object.entries(n.metrics||{}).flat(),state(n)].join(' ').toLowerCase()]));
   const remap=n=>byId.get(n?.id);
   back=back.map(remap).filter(Boolean); forward=forward.map(remap).filter(Boolean);
   if(focus&&!remap(focus)) {
@@ -1138,6 +1138,12 @@ function tool(type) {
   if(live) $('dialogBody').insertAdjacentHTML('afterbegin',`<p class="pin">Pinned to ${esc(date(data.timestamp))}. Live updates apply after closing.</p>`);
   modal.showModal(); modal.scrollTop=0;
 }
+// A fragment in srcdoc resolves against the dashboard URL and replaces the frame.
+document.querySelector('.skip').addEventListener('click',event=>{
+  event.preventDefault();
+  $('main').focus({preventScroll:true});
+  $('main').scrollIntoView();
+});
 $('search').addEventListener('input',()=>{pages.list=0;show()});
 $('search').addEventListener('keydown',event=>{
   if(event.key==='Enter'&&filtered()&&matches.length) choose(matches[0]);
