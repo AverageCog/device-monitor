@@ -19,6 +19,7 @@ const { Alerts } = require('./alerts');
 const { readJson, writeJson } = require('./safe-json');
 const tailscale = require('./tailscale');
 const sec = require('./security');
+const { createTwin } = require('./twin');
 
 const LIVE_HISTORY_MS = 10 * 60 * 1000; // raw samples sent to dashboards on connect
 const RANGES = { '10m': 10 * 60e3, '1h': 60 * 60e3, '6h': 6 * 3600e3, '24h': 24 * 3600e3, '7d': 7 * 86400e3, '30d': 30 * 86400e3 };
@@ -52,7 +53,9 @@ function lanAddresses() {
 }
 
 // Starts the hub. Resolves with { port, token, close } once listening.
-function startHub({ port = 7777, dataDir, rootDir = __dirname, assetDir = rootDir, fixture = false, headlessInvites = false, publicUrl = fixture ? null : process.env.DM_HTTPS_ORIGIN, tlsOptions, proxyCertFile = fixture ? null : process.env.DM_TLS_PROXY_CERT } = {}) {
+function startHub({ port = 7777, dataDir, rootDir = __dirname, assetDir = rootDir, fixture = false,
+  headlessInvites = false, publicUrl = fixture ? null : process.env.DM_HTTPS_ORIGIN, tlsOptions,
+  proxyCertFile = fixture ? null : process.env.DM_TLS_PROXY_CERT, twinEnv = fixture ? {} : process.env } = {}) {
 let PORT = port;
 const configuredOrigin = transport.origin(publicUrl);
 if (publicUrl && !configuredOrigin) throw new Error('DM_HTTPS_ORIGIN must be a bare HTTPS origin');
@@ -119,6 +122,22 @@ const registry = Object.create(null);   // null prototype: ids like __proto__ ca
 for (const [id, d] of Object.entries(readJson(DEVICES_FILE, {}))) if (sec.isValidId(id)) registry[id] = d;
 // id -> { latest } (memory only); metric history lives in the HistoryStore
 const live = Object.create(null);
+const twin = createTwin(twinEnv);
+function canViewTwin(who, route = '/api/twin/snapshot') {
+  if (!twin || !who) return false;
+  // Native phones consume JSON only. Never extend this grant to their browser shares.
+  if (who.mobile) return twinEnv.TWIN_MOBILE === '1' && route === '/api/twin/snapshot' &&
+    who.role === 'client' && access.isMobile(who.id);
+  if (who.role === 'root' || who.role === 'operator') return true;
+  // A browser's id is the issuing client, not the invitation's target. Only
+  // hub/operator shares have no issuer id. Phones also issue browser links.
+  if (who.role === 'browser' && who.id === undefined) return true;
+  return (who.role === 'browser' || who.role === 'client') && access.isDesktop(who.id);
+}
+function twinReport(id) {
+  const entry = live[id];
+  return access.isCurrentStandaloneAgent(entry?.reporter) ? entry.latest : null;
+}
 const history = new HistoryStore(DATA_DIR, Object.keys(registry));
 const commands = new Map();   // id -> [{ id, action, t }] waiting for the device's next report
 const procWatch = new Map();  // id -> time until which the device should send its processes
@@ -324,7 +343,7 @@ function template(file, vars) {
   return text;
 }
 
-function handleReport(raw, signingKey) {
+function handleReport(raw, signingKey, reporter) {
   if (!sec.isValidId(raw.id)) throw new Error('invalid id');
   const id = raw.id;
   if (!registry[id] && Object.keys(registry).length >= MAX_DEVICES) throw new Error('too many devices');
@@ -345,6 +364,7 @@ function handleReport(raw, signingKey) {
   body.powerEst = power.estimate(body);
 
   const l = live[id] || (live[id] = {});
+  if (twin) l.reporter = reporter;
   l.latest = body;
   // Biggest GPU first, so the main gauge shows e.g. the GB300 rather than a small display card.
   if (Array.isArray(body.gpus)) body.gpus.sort((a, b) => (b.memTotal || 0) - (a.memTotal || 0));
@@ -570,7 +590,8 @@ const handler = async (req, res) => {
     }
     if (req.method === 'GET' && p === '/api/info') {
       if (!isDashboard(who)) return send(res, 200, { app: 'device-monitor', locked: true });
-      return send(res, 200, { app: 'device-monitor', hostname: os.hostname(), port: PORT, canEnroll:['root','operator'].includes(who.role), canShare:who.role !== 'browser', origin: publicOrigin(), localOrigin: directLocal(req) ? localOrigin() : null });
+      return send(res, 200, { app: 'device-monitor', hostname: os.hostname(), port: PORT, canEnroll:['root','operator'].includes(who.role), canShare:who.role !== 'browser', origin: publicOrigin(), localOrigin: directLocal(req) ? localOrigin() : null,
+        ...(canViewTwin(who) ? {canViewTwin:true} : {}) });
     }
     if (req.method === 'POST' && p === '/api/report') {
       if (!who || !['local-agent', 'agent'].includes(who.role)) return send(res, 401, { error: 'Re-enroll this agent to obtain a device credential.' });
@@ -582,7 +603,7 @@ const handler = async (req, res) => {
       if (who.role === 'agent') {
         if (!access.principal(bearer(req)) || b.id !== who.id) return send(res, 403, { error: 'Report identity does not match its enrollment.' });
       }
-      return send(res, 200, handleReport(b, bearer(req)));
+      return send(res, 200, handleReport(b, bearer(req), who));
     }
     if (req.method === 'GET' && (p === '/install.ps1' || p === '/install.sh')) {
       if (!routeOrigin.startsWith('https:')) return send(res, 403, 'Agent installation requires HTTPS.', 'text/plain');
@@ -599,6 +620,20 @@ const handler = async (req, res) => {
     }
 
     if (!isDashboard(who)) return send(res, 401, { error: 'Open a fresh dashboard invitation.' });
+    // Match the raw target, never a normalized traversal, prefix or arbitrary filename.
+    if (req.method === 'GET' && twin?.matches(req.url)) {
+      if (!canViewTwin(who, req.url)) return send(res, 403, {error:'Twin access denied'});
+      let result;
+      try { result = await twin.read(req.url, twinReport, OFFLINE_MS); }
+      catch { return send(res, 503, {error:'Twin data unavailable'}); }
+      if (!canViewTwin(principal(req), req.url)) return send(res, 401, {error:'Credential revoked'});
+      if (result.csp) {
+        res.setHeader('Content-Security-Policy', result.csp);
+        res.setHeader('X-Frame-Options', 'DENY');
+        return send(res, 200, result.body, 'text/html; charset=utf-8');
+      }
+      return send(res, 200, result.body);
+    }
     if (req.method === 'POST' && p === '/api/logout') { access.logout(bearer(req)); return send(res, 200, { ok:true }); }
     if (req.method === 'POST' && p === '/api/sessions/revoke') {
       if (!directLocal(req) || !['root','operator'].includes(who.role)) return send(res, 403, { error:'Use the hub app to revoke all browser sessions.' });

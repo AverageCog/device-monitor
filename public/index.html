@@ -261,7 +261,18 @@
   #updateBtn { color: var(--good); background: rgba(12,163,12,0.12); border-color: rgba(12,163,12,0.5); font-weight: 600; }
   #updateBtn:hover:not(:disabled) { background: rgba(12,163,12,0.2); }
   #updateBtn:disabled { opacity: .75; cursor: default; }
-  #updateBtn[hidden] { display: none; }
+  #updateBtn[hidden], #twinBtn[hidden] { display: none; }
+  body.twin-mode #grid { display:none; }
+  #twinView:not([hidden]) { display:flex; flex-direction:column; height:calc(100dvh - 65px); max-width:1570px; margin:auto; }
+  #twinView .hv-bar { margin:0; padding:16px 24px 8px; }
+  #twinView h2 { font-size:20px; font-weight:600; margin:0; }
+  #twinStatus { font-size:12px; color:var(--text-secondary); margin-left:auto; overflow-wrap:anywhere; }
+  #twinFrame { width:100%; min-height:0; flex:1; border:0; }
+  @media(max-width:660px) {
+    #twinView .hv-bar { padding:10px 12px 6px; gap:6px 12px; }
+    #twinStatus:not(:empty) { width:100%; font-size:11px; }
+  }
+  @media(max-width:380px) { header { gap:5px; padding-inline:8px; } }
   @media (max-width: 700px) { #updateBtn .short { display: none; } }   /* icon only */
   #settingsDlg { width: min(520px, calc(100vw - 24px)); }
   .set-section { border-top: 1px solid var(--border); padding: 6px 0; }
@@ -298,6 +309,7 @@
   </div>
   <button class="summary" id="summary" aria-haspopup="true" aria-expanded="false"><span id="summaryText"></span><span class="short" id="summaryShort"></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
   <div class="spacer"></div>
+  <button class="btn view-btn" id="twinBtn" hidden title="Digital twin" aria-label="Digital twin" aria-pressed="false" aria-controls="twinView"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10"/></svg></button>
   <button class="btn view-btn" id="historyBtn" title="History" aria-label="History" aria-pressed="false"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button>
   <button class="btn view-btn" id="advBtn" title="Advanced: power, electricity cost and usage totals" aria-label="Advanced" aria-pressed="false"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></button>
   <button class="btn primary" id="addBtn" title="Add device" aria-label="Add device"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -343,6 +355,10 @@
 </section>
 
 
+<section id="twinView" hidden aria-labelledby="twinTitle">
+  <div class="hv-bar"><a class="btn" id="twinClose" href="#/">← Dashboard</a><h2 id="twinTitle">Digital twin</h2><span id="twinStatus" role="status"></span></div>
+  <iframe id="twinFrame" sandbox="allow-scripts" title="Digital twin"></iframe>
+</section>
 <dialog id="addDlg">
   <h3>Add a device</h3>
   <p>Pick how to add the device. Either way it shows up here within seconds and keeps reporting after restarts.</p>
@@ -831,11 +847,13 @@ $('#offPop').addEventListener('click', async e => {
 });
 
 // ---------- live data ----------
+const twin = twinCompanion(document.currentScript.nonce);
 function connect() {
   const es = new HubEvents();
   es.onmessage = ev => {
     const m = JSON.parse(ev.data);
     if (m.type === 'snapshot') {
+      twin.refresh();
       devices.clear(); series.clear();
       for (const d of m.devices) { devices.set(d.id, d); if (rangeOf(d.id) === '10m') series.set(d.id, { points: d.history || [], resolution: 2000 }); }
       renderGrid(); loadAllSeries(true);
@@ -866,6 +884,7 @@ function connect() {
     }
   };
   es.onerror = () => {
+    twin.hide();
     $('#summaryText').textContent = 'Reconnecting to hub…'; $('#summaryText').classList.remove('full'); $('#summaryShort').textContent = '';
     hubFetch('/api/info').then(r => r.json()).then(i => { if (i.locked && !nativeDashboard) { sessionStorage.removeItem('dm.session'); location.replace('/unlock'); } }).catch(() => {});
   };
@@ -1083,6 +1102,7 @@ const hv = { id: null, range: store.get('hvRange') || '6h', from: 0, to: 0, zoom
 if (!HV_RANGES[hv.range]) hv.range = '6h';
 
 function route() {
+  twin.route();
   const m = location.hash.match(/^#\/history\/(.+)$/);
   if (m) { closeAdvanced(); openHistory(decodeURIComponent(m[1])); }
   else {

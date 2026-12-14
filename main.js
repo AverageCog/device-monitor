@@ -103,7 +103,10 @@ function dashboardProtocol() {
     if (request.method === 'GET' && u.pathname === '/session.js') return new Response(fs.readFileSync(path.join(__dirname,'public','session.js')), { headers: { 'Content-Type':'text/javascript; charset=utf-8' } });
     if (request.method === 'GET' && u.pathname === '/qr.js') return new Response(fs.readFileSync(path.join(__dirname,'public','qr.js')), { headers: { 'Content-Type':'text/javascript; charset=utf-8' } });
     const e = endpoint();
-    if (!u.pathname.startsWith('/api/') || !e) return new Response(null, { status: 403 });
+    // The existing host or pinned desktop endpoint may supply the twin as
+    // inert text for an opaque sandbox, never a navigable app-origin page.
+    const twin = request.method === 'GET' && u.pathname === '/twin/' && !u.search;
+    if ((!u.pathname.startsWith('/api/') && !twin) || !e) return new Response(null, { status: 403 });
     try {
       const body = request.body ? await transport.readBytes(request.body, 1e6) : null;
       const stream = u.pathname === '/api/stream' && request.method === 'GET';
@@ -111,10 +114,12 @@ function dashboardProtocol() {
       const { res } = await transport.hubRequest(e.base, u.pathname + u.search, { ...e, method:request.method, body, stream, signal });
       const live = stream && res.statusCode === 200;
       if (stream && (res.statusCode === 401 || res.statusCode === 403)) offlineFor(e,true);
-      const data = live ? Readable.toWeb(res) : await transport.readBytes(res, /^\/api\/(info|update\/)/.test(u.pathname) ? 64 * 1024 : 32 * 1024 * 1024);
+      const limit = twin ? 2 << 20 : /^\/api\/(info|update\/)/.test(u.pathname) ? 64 * 1024 : 32 * 1024 * 1024;
+      const data = live ? Readable.toWeb(res) : await transport.readBytes(res, limit);
       // Only data crosses this boundary. Never forward HTML, redirect, cookies
       // or response headers from a hub into the native application's origin.
-      return new Response(data, { status:res.statusCode, headers: { 'Content-Type':live ? 'text/event-stream' : 'application/json', 'X-Content-Type-Options':'nosniff', 'Cache-Control':'no-store', 'Content-Security-Policy':"default-src 'none'; sandbox" } });
+      const type = twin ? 'text/plain; charset=utf-8' : live ? 'text/event-stream' : 'application/json';
+      return new Response(data, { status:res.statusCode, headers: { 'Content-Type':type, 'X-Content-Type-Options':'nosniff', 'Cache-Control':'no-store', 'Content-Security-Policy':"default-src 'none'; sandbox" } });
     } catch (error) {
       if (u.pathname === '/api/stream' && !request.signal.aborted) offlineFor(e, false);
       return Response.json({ error:'Cannot reach or verify the enrolled HTTPS hub.' }, {status:502});
@@ -129,7 +134,9 @@ async function startServices() {
   await stopServices();
   if (settings.mode === 'host') {
     const fixture = !!TEST.DM_USER_DATA && TEST.DM_FIXTURE_HUB === '1';
-    hub = await startHub({ port:fixture ? 0 : PORT, fixture, dataDir:path.join(app.getPath('userData'),'hub'), rootDir:__dirname });
+    const fixtureTwin = path.join(app.getPath('userData'), 'twin');
+    hub = await startHub({ port:fixture ? 0 : PORT, fixture, dataDir:path.join(app.getPath('userData'),'hub'), rootDir:__dirname,
+      ...(fixture && fs.existsSync(fixtureTwin) ? {twinEnv:{TWIN_DIR:fs.realpathSync(fixtureTwin)}} : {}) });
     if (!fixture) agent = startAgent({ hub:'http://127.0.0.1:' + hub.port, token:hub.agentToken, scriptDir:AGENT_DIR, appVersion:app.getVersion() });
   } else if (settings.mode === 'client' && settings.enrollment) {
     const {hubUrl, enrollment} = settings;

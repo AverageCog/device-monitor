@@ -42,6 +42,9 @@ struct DashboardGrid: View {
                         BannerView(DashboardStrings.demoBanner, kind: .info)
                             .accessibilityIdentifier(DashboardID.demoBanner)
                     }
+                    if store.info?.canViewTwin == true {
+                        TwinLauncher()
+                    }
                     switch content {
                     case .loading: loading
                     case .empty(let state): empty(state)

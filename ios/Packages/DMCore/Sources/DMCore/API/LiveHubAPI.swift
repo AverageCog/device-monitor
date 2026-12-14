@@ -16,6 +16,10 @@ public struct LiveHubAPI: HubAPI {
         try decode(try await call(path: "/api/info"))
     }
 
+    public func twinSnapshot() async throws -> TwinSnapshot {
+        try decode(try await call(path: "/api/twin/snapshot"))
+    }
+
     public func devices() async throws -> [Device] {
         try list(try await call(path: "/api/devices"))
     }
